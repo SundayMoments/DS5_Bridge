@@ -4000,6 +4000,19 @@ describe('BridgeService', () => {
     expect(emitted).toEqual([true]);
   });
 
+  it('stores the Kitsune Input promotion visibility preference and tells the renderer', () => {
+    const service = serviceFixture();
+    const emitted: boolean[] = [];
+    service.on('snapshot', (snapshot: { settings: { kitsuneInputPromotionDismissed: boolean } }) => {
+      emitted.push(snapshot.settings.kitsuneInputPromotionDismissed);
+    });
+
+    expect(service.getSnapshot().settings.kitsuneInputPromotionDismissed).toBe(false);
+    expect(service.setKitsuneInputPromotionDismissed(true).settings.kitsuneInputPromotionDismissed).toBe(true);
+    expect(service.setKitsuneInputPromotionDismissed(false).settings.kitsuneInputPromotionDismissed).toBe(false);
+    expect(emitted).toEqual([true, false]);
+  });
+
   it('emits controller connect and disconnect toasts on status transitions', async () => {
     const service = serviceFixture();
     const device = new MockHidDevice();

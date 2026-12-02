@@ -31,6 +31,7 @@ function baseModel(overrides: Partial<SettingsPageModel> = {}): SettingsPageMode
       launchAtStartupEnabled: false,
       showBatteryPercentTrayIcon: true,
       closeButtonQuits: false,
+      kitsuneInputPromotionDismissed: false,
       ledEnabled: true,
       playerLedEnabled: true,
       idleDisconnectEnabled: true,
@@ -63,7 +64,7 @@ function baseModel(overrides: Partial<SettingsPageModel> = {}): SettingsPageMode
 function createActions(): SettingsPageActions & Record<string, ReturnType<typeof vi.fn>> {
   const names = [
     'setTheme', 'setUiScale', 'setTextScale', 'setLocale', 'toggleLaunchAtStartup', 'toggleBatteryTrayIcon',
-    'toggleCloseButtonQuits', 'toggleControllerNotifications', 'toggleLowBatteryNotifications',
+    'toggleCloseButtonQuits', 'togglePromotions', 'toggleControllerNotifications', 'toggleLowBatteryNotifications',
     'togglePersonaNotifications', 'toggleMicMuteNotifications', 'setIdleDisconnectTimeout',
     'toggleIdleDisconnect', 'toggleUsbSuspendDisconnect', 'toggleControllerPowerSaving', 'toggleLed', 'togglePlayerLed',
     'toggleLightbarRestore', 'toggleEdgeProfileSwitching', 'toggleSleepShortcut', 'toggleVolumeShortcut',
@@ -149,6 +150,7 @@ describe('Settings page', () => {
       ['General', 'Launch at Startup', 'toggleLaunchAtStartup'],
       ['General', 'Battery Tray Icon', 'toggleBatteryTrayIcon'],
       ['General', 'Quit on Close', 'toggleCloseButtonQuits'],
+      ['General', 'Show Promotions', 'togglePromotions'],
       ['Notifications', 'Controller Status', 'toggleControllerNotifications'],
       ['Notifications', 'Low Battery', 'toggleLowBatteryNotifications'],
       ['Notifications', 'Host Controller Switch', 'togglePersonaNotifications'],

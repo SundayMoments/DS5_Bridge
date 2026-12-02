@@ -12,6 +12,7 @@ export interface SettingsPageModel {
     | 'launchAtStartupEnabled'
     | 'showBatteryPercentTrayIcon'
     | 'closeButtonQuits'
+    | 'kitsuneInputPromotionDismissed'
     | 'ledEnabled'
     | 'playerLedEnabled'
     | 'idleDisconnectEnabled'
@@ -71,6 +72,7 @@ export interface SettingsPageActions {
   toggleLaunchAtStartup(): void;
   toggleBatteryTrayIcon(): void;
   toggleCloseButtonQuits(): void;
+  togglePromotions(): void;
   toggleControllerNotifications(): void;
   toggleLowBatteryNotifications(): void;
   togglePersonaNotifications(): void;

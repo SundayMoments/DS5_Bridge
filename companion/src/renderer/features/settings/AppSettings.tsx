@@ -47,6 +47,15 @@ export function GeneralSettings({ model, actions, matchingSettingIds }: Settings
         />
       </div>
     </SearchableSetting>
+    <SearchableSetting id="promotions" matchingSettingIds={matchingSettingIds}>
+      <ToggleRow
+        label="Show Promotions"
+        description="Show optional Kitsune Input and Ko-fi support links"
+        checked={!settings.kitsuneInputPromotionDismissed}
+        disabled={model.busy}
+        onToggle={actions.togglePromotions}
+      />
+    </SearchableSetting>
   </>;
 }
 

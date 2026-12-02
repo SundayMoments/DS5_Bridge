@@ -53,6 +53,7 @@ export type SettingsSearchEntryId =
   | 'language'
   | 'battery-tray'
   | 'close-button-quits'
+  | 'promotions'
   | 'ui-scale'
   | 'text-scale'
   | 'theme'
@@ -95,6 +96,7 @@ const SEARCH_ENTRIES: ReadonlyArray<Omit<SettingsSearchResult, 'categoryLabel'>>
   { id: 'language', label: 'Language', category: 'app', keywords: 'localization locale translation' },
   { id: 'battery-tray', label: 'Battery Tray Icon', category: 'system-tray', keywords: 'controller percentage taskbar' },
   { id: 'close-button-quits', label: 'Quit on Close', category: 'system-tray', keywords: 'exit close button window background' },
+  { id: 'promotions', label: 'Show Promotions', category: 'app', keywords: 'advertising ads Kitsune Input Ko-fi support' },
   { id: 'ui-scale', label: 'UI Scale', category: 'appearance', keywords: 'appearance interface size zoom window' },
   { id: 'text-scale', label: 'Text Scale', category: 'appearance', keywords: 'appearance font size accessibility' },
   { id: 'theme', label: 'Theme', category: 'appearance', keywords: 'appearance color dark light' },

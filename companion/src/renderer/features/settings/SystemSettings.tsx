@@ -76,12 +76,14 @@ export function AboutSettings({ model, actions, matchingSettingIds }: SettingsCa
         </div>
       </SearchableSetting>
     ) : null}
-    <SearchableSetting id="kitsune-input" matchingSettingIds={matchingSettingIds}>
-      <KitsuneInputSupportCard
-        onGet={() => actions.openExternal(KITSUNE_INPUT_PURCHASE_URL)}
-        onLearnMore={() => actions.openExternal(KITSUNE_INPUT_URL)}
-      />
-    </SearchableSetting>
+    {!model.settings.kitsuneInputPromotionDismissed && (
+      <SearchableSetting id="kitsune-input" matchingSettingIds={matchingSettingIds}>
+        <KitsuneInputSupportCard
+          onGet={() => actions.openExternal(KITSUNE_INPUT_PURCHASE_URL)}
+          onLearnMore={() => actions.openExternal(KITSUNE_INPUT_URL)}
+        />
+      </SearchableSetting>
+    )}
     <SearchableSetting id="discord" matchingSettingIds={matchingSettingIds}>
       <button type="button" className="settings-menu-link-row" onClick={() => actions.openExternal(DS5_BRIDGE_DISCORD_URL)}>
         <span className="settings-menu-link-icon" aria-hidden="true"><IconBrandDiscord size={18} /></span>

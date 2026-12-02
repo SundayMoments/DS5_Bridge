@@ -165,6 +165,7 @@ export function App() {
     blocked: startupTutorial.step !== 'done'
       || !windowVisible
       || Boolean(snapshot?.bootloaderConfirmation)
+      || Boolean(snapshot?.settings.kitsuneInputPromotionDismissed)
       || kitsunePromotionOpenedThisRun,
     markShown: () => {
       recordKitsuneAskShown();
@@ -179,6 +180,7 @@ export function App() {
       || !windowVisible
       || kitsuneLaunchOffer.shownThisRun
       || Boolean(snapshot?.bootloaderConfirmation)
+      || Boolean(snapshot?.settings.kitsuneInputPromotionDismissed)
       || kitsunePromotionOpenedThisRun
   });
 
@@ -320,7 +322,9 @@ export function App() {
       )}
       windowBarTools={(
         <>
-          <ShellSupportBadge badgeUrl={kofiBadgeUrl} onOpen={() => void window.bridge.openExternal(SUPPORT_URL)} />
+          {!snapshot.settings.kitsuneInputPromotionDismissed && (
+            <ShellSupportBadge badgeUrl={kofiBadgeUrl} onOpen={() => void window.bridge.openExternal(SUPPORT_URL)} />
+          )}
           <ShellNotifications
             rootRef={notifications.rootRef}
             notifications={notifications.model}
@@ -474,7 +478,7 @@ export function App() {
             />
           )}
 
-          {kitsuneLaunchOffer.visible && (
+          {kitsuneLaunchOffer.visible && !snapshot.settings.kitsuneInputPromotionDismissed && (
             <KitsuneInputLaunchOffer
               onGet={() => {
                 void window.bridge.openExternal(KITSUNE_INPUT_POPUP_PURCHASE_URL);
@@ -485,7 +489,7 @@ export function App() {
             />
           )}
 
-          {kitsuneMonthlyAsk.visible && (
+          {kitsuneMonthlyAsk.visible && !snapshot.settings.kitsuneInputPromotionDismissed && (
             <KitsuneInputMonthlyAsk
               onGet={() => void window.bridge.openExternal(KITSUNE_INPUT_POPUP_PURCHASE_URL)}
               onLearnMore={() => void window.bridge.openExternal(KITSUNE_INPUT_POPUP_URL)}

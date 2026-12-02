@@ -175,6 +175,9 @@ const api = {
   setCloseButtonQuits: (value: boolean): Promise<BridgeSnapshot> => (
     ipcRenderer.invoke('bridge:setCloseButtonQuits', value)
   ),
+  setKitsuneInputPromotionDismissed: (value: boolean): Promise<BridgeSnapshot> => (
+    ipcRenderer.invoke('bridge:setKitsuneInputPromotionDismissed', value)
+  ),
   markKitsuneInputLaunchOfferShown: (): Promise<BridgeSnapshot> => (
     ipcRenderer.invoke('bridge:markKitsuneInputLaunchOfferShown')
   ),

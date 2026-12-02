@@ -106,6 +106,9 @@ export function useSettingsPage(runtime: AppRuntime, { notifications }: Settings
     toggleCloseButtonQuits: toggle('close-button-quits', (settings) => (
       window.bridge.setCloseButtonQuits(!settings.closeButtonQuits)
     )),
+    togglePromotions: toggle('promotions', (settings) => (
+      window.bridge.setKitsuneInputPromotionDismissed(!settings.kitsuneInputPromotionDismissed)
+    )),
     toggleControllerNotifications: notifications.toggleControllerNotifications,
     toggleLowBatteryNotifications: notifications.toggleLowBatteryNotifications,
     togglePersonaNotifications: toggle('notify-persona', (settings) => (

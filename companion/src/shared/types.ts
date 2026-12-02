@@ -58,6 +58,7 @@ export interface CompanionSettings {
   showBatteryPercentTrayIcon: boolean;
   /** The window's close button quits the app instead of hiding it to the tray. */
   closeButtonQuits: boolean;
+  /** Hide optional Kitsune Input and Ko-fi promotion surfaces when true. */
   kitsuneInputPromotionDismissed: boolean;
   /** Set once the one-time Kitsune Input offer has been shown; it never shows again. */
   kitsuneInputLaunchOfferShown: boolean;
