@@ -1,6 +1,13 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { resolveAudioHelperPath } from './audio-helper';
+import {
+  COMPANION_REPORT_LENGTH,
+  normalizeCompanionReport,
+  openWithRetry,
+  type CompanionTransport,
+  type CompanionTransportOpenOptions
+} from './companion-transport';
 
 type TransportReadySuccess = {
   id: 0;
@@ -33,18 +40,11 @@ type PendingRequest = {
   timeout: NodeJS.Timeout;
 };
 
-type OpenOptions = {
-  retryTimeoutMs?: number;
-  retryDelayMs?: number;
-  devicePath?: string;
-};
-
 const REQUEST_TIMEOUT_MS = 1500;
 const START_TIMEOUT_MS = 2500;
-const DEFAULT_OPEN_RETRY_DELAY_MS = 50;
-const REPORT_LENGTH = 64;
+const REPORT_LENGTH = COMPANION_REPORT_LENGTH;
 
-export class WinUsbCompanionTransport extends EventEmitter {
+export class WinUsbCompanionTransport extends EventEmitter implements CompanionTransport {
   private nextRequestId = 1;
   private buffer = '';
   private closed = false;
@@ -70,24 +70,8 @@ export class WinUsbCompanionTransport extends EventEmitter {
     });
   }
 
-  static async open(options: OpenOptions = {}): Promise<WinUsbCompanionTransport> {
-    const retryTimeoutMs = Math.max(0, options.retryTimeoutMs ?? 0);
-    const retryDelayMs = Math.max(1, options.retryDelayMs ?? DEFAULT_OPEN_RETRY_DELAY_MS);
-    const startedAt = Date.now();
-    let lastError: Error | null = null;
-
-    while (true) {
-      try {
-        return await WinUsbCompanionTransport.openOnce(options.devicePath);
-      } catch (error) {
-        lastError = error instanceof Error ? error : new Error(String(error));
-        const elapsedMs = Date.now() - startedAt;
-        if (retryTimeoutMs <= 0 || elapsedMs >= retryTimeoutMs) {
-          throw lastError;
-        }
-        await delay(Math.min(retryDelayMs, retryTimeoutMs - elapsedMs));
-      }
-    }
+  static open(options: CompanionTransportOpenOptions = {}): Promise<WinUsbCompanionTransport> {
+    return openWithRetry(options, () => WinUsbCompanionTransport.openOnce(options.devicePath));
   }
 
   private static async openOnce(devicePath?: string): Promise<WinUsbCompanionTransport> {
@@ -202,7 +186,7 @@ export class WinUsbCompanionTransport extends EventEmitter {
   private async writeReport(report: ArrayLike<number>, op: 'set' | 'write'): Promise<void> {
     const response = await this.request({
       op,
-      report: normalizeReport(report)
+      report: normalizeCompanionReport(report)
     });
     if (!response.ok) {
       throw new Error(response.error);
@@ -276,15 +260,4 @@ export class WinUsbCompanionTransport extends EventEmitter {
       this.pending.delete(id);
     }
   }
-}
-
-function normalizeReport(report: ArrayLike<number>): number[] {
-  if (report.length !== REPORT_LENGTH) {
-    throw new Error(`Expected ${REPORT_LENGTH} report bytes, received ${report.length}.`);
-  }
-  return Array.from({ length: REPORT_LENGTH }, (_, index) => report[index] & 0xff);
-}
-
-function delay(milliseconds: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
