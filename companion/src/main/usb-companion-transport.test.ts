@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { CompanionTransportError } from './companion-transport';
 import {
   UsbCompanionTransport,
   bridgeUsbPath,
@@ -303,6 +304,27 @@ describe('UsbCompanionTransport requests', () => {
     expect(order).toEqual(['get start', 'get end', 'set']);
   });
 
+  it('reports USB-layer failures as transport errors, and refusals by the bridge as plain errors', async () => {
+    const { device, transport } = await openBridge();
+    device.nativeControlTransferIn.mockRejectedValueOnce(new Error('controlTransferIn error: unknown (error 0xe00002ed)'));
+    device.nativeControlTransferOut.mockRejectedValueOnce(new Error('controlTransferOut error: unknown (error 0xe00002ed)'));
+    device.nativeTransferOut.mockRejectedValueOnce(new Error('transferOut error: disconnected'));
+
+    const read = transport.getFeatureReport(0x03);
+    await expect(read).rejects.toBeInstanceOf(CompanionTransportError);
+    await expect(read).rejects.toThrow('DS5 Bridge USB read failed: controlTransferIn error: unknown (error 0xe00002ed)');
+    await expect(transport.sendFeatureReport(report(0x02))).rejects.toBeInstanceOf(CompanionTransportError);
+    await expect(transport.write(report(0x07))).rejects.toBeInstanceOf(CompanionTransportError);
+
+    device.nativeControlTransferIn.mockResolvedValueOnce(null);
+    const stalled = transport.getFeatureReport(0x99);
+    await expect(stalled).rejects.toThrow('rejected the request');
+    await expect(stalled).rejects.not.toBeInstanceOf(CompanionTransportError);
+
+    device.nativeTransferOut.mockResolvedValueOnce(10);
+    await expect(transport.write(report(0x07))).rejects.not.toBeInstanceOf(CompanionTransportError);
+  });
+
   it('keeps serving requests after one fails', async () => {
     const { device, transport } = await openBridge();
     device.nativeControlTransferIn.mockRejectedValueOnce(new Error('pipe error'));
@@ -327,6 +349,7 @@ describe('UsbCompanionTransport close', () => {
     expect(onClose).toHaveBeenCalledOnce();
     expect(usb.listenerCount()).toBe(0);
     await expect(transport.getFeatureReport(0x01)).rejects.toThrow('DS5 Bridge USB transport is closed.');
+    await expect(transport.getFeatureReport(0x01)).rejects.toBeInstanceOf(CompanionTransportError);
   });
 
   it('releases the interface and closes the device once, after a request in flight', async () => {

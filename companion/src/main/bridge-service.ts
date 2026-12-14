@@ -117,7 +117,7 @@ import {
   normalizeUiTextScalePercent,
   normalizeUiThemePreset
 } from './settings-store';
-import type { CompanionTransport } from './companion-transport';
+import { CompanionTransportError, type CompanionTransport } from './companion-transport';
 import { openCompanionTransport } from './open-companion-transport';
 import { WakeOnLanService, wakeOnLanAckError, type WakeOnLanBridgeSession } from './wake-on-lan-service';
 import { WindowsWakeOnLanTargets, type WakeOnLanTargetsPort } from './wake-on-lan-targets';
@@ -368,6 +368,9 @@ function firmwareUpdateAvailable(
 }
 
 function isBridgeTransportError(error: unknown): boolean {
+  if (error instanceof CompanionTransportError) {
+    return true;
+  }
   const message = error instanceof Error ? error.message : String(error);
   return /WinUSB bridge (?:GET_REPORT|SET_REPORT|sendFeatureReport|getFeatureReport) failed/i.test(message)
     || /WinUSB bridge helper request timed out/i.test(message)

@@ -29,6 +29,18 @@ export interface CompanionTransport {
   removeAllListeners(event?: string): this;
 }
 
+/**
+ * A request that failed in the USB layer rather than being refused by the
+ * bridge: it stopped answering, rebooted (as it does to enter its bootloader),
+ * or was unplugged. Callers that expect the bridge to leave treat it as gone.
+ */
+export class CompanionTransportError extends Error {
+  constructor(message: string, options?: { cause?: unknown }) {
+    super(message, options);
+    this.name = 'CompanionTransportError';
+  }
+}
+
 /** Copies a report into exactly {@link COMPANION_REPORT_LENGTH} bytes, or throws. */
 export function normalizeCompanionReport(report: ArrayLike<number>): number[] {
   if (report.length !== COMPANION_REPORT_LENGTH) {

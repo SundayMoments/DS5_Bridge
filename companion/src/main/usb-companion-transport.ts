@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events';
 import {
   COMPANION_REPORT_LENGTH,
+  CompanionTransportError,
   normalizeCompanionReport,
   openWithRetry,
   type CompanionTransport,
@@ -123,6 +124,16 @@ export async function loadUsb(): Promise<UsbLike> {
   return module.usb as unknown as UsbLike;
 }
 
+/** Runs one USB transfer, reporting a failure in the USB layer as a CompanionTransportError. */
+async function usbIo<T>(what: string, transfer: () => Promise<T>): Promise<T> {
+  try {
+    return await transfer();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new CompanionTransportError(`DS5 Bridge USB ${what} failed: ${message}`, { cause: error });
+  }
+}
+
 function describeOpenError(error: unknown, path: string): Error {
   const message = error instanceof Error ? error.message : String(error);
   if (process.platform === 'linux' && /permission|access|EACCES|os error 13/i.test(message)) {
@@ -192,11 +203,11 @@ export class UsbCompanionTransport extends EventEmitter implements CompanionTran
 
   getFeatureReport(reportId: number, length = COMPANION_REPORT_LENGTH): Promise<number[]> {
     return this.enqueue(async () => {
-      const data = await this.device.nativeControlTransferIn(
+      const data = await usbIo('read', () => this.device.nativeControlTransferIn(
         this.controlSetup(CONTROL_GET_REPORT, reportId & 0xff),
         CONTROL_TIMEOUT_MS,
         length
-      );
+      ));
       if (!data) {
         throw new Error(`DS5 Bridge rejected the request for report 0x${(reportId & 0xff).toString(16)}.`);
       }
@@ -207,11 +218,11 @@ export class UsbCompanionTransport extends EventEmitter implements CompanionTran
   async sendFeatureReport(report: ArrayLike<number>): Promise<void> {
     const bytes = normalizeCompanionReport(report);
     await this.enqueue(async () => {
-      const written = await this.device.nativeControlTransferOut(
+      const written = await usbIo('feature report', () => this.device.nativeControlTransferOut(
         this.controlSetup(CONTROL_SET_REPORT, bytes[0]),
         CONTROL_TIMEOUT_MS,
         Uint8Array.from(bytes)
-      );
+      ));
       if (written < 0) {
         throw new Error(`DS5 Bridge rejected report 0x${bytes[0].toString(16)}.`);
       }
@@ -221,22 +232,24 @@ export class UsbCompanionTransport extends EventEmitter implements CompanionTran
   async write(report: ArrayLike<number>): Promise<void> {
     const bytes = Uint8Array.from(normalizeCompanionReport(report));
     await this.enqueue(async () => {
-      // One retry after a timeout, as WinUsbBridgeTransport.WriteReport does.
-      for (let attempt = 0; ; attempt += 1) {
-        try {
-          const written = await this.device.nativeTransferOut(BRIDGE_OUT_ENDPOINT, BULK_OUT_TIMEOUT_MS, bytes);
-          if (written !== COMPANION_REPORT_LENGTH) {
-            throw new Error(`DS5 Bridge write was short: ${written}/${COMPANION_REPORT_LENGTH} bytes.`);
-          }
-          return;
-        } catch (error) {
-          const message = error instanceof Error ? error.message : String(error);
-          if (attempt > 0 || !/timed? ?out/i.test(message)) {
-            throw error;
-          }
-        }
+      const written = await usbIo('write', () => this.transferOutRetryingOnce(bytes));
+      if (written !== COMPANION_REPORT_LENGTH) {
+        throw new Error(`DS5 Bridge write was short: ${written}/${COMPANION_REPORT_LENGTH} bytes.`);
       }
     });
+  }
+
+  /** One retry after a timeout, as WinUsbBridgeTransport.WriteReport does. */
+  private async transferOutRetryingOnce(bytes: Uint8Array): Promise<number> {
+    try {
+      return await this.device.nativeTransferOut(BRIDGE_OUT_ENDPOINT, BULK_OUT_TIMEOUT_MS, bytes);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (!/timed? ?out/i.test(message)) {
+        throw error;
+      }
+      return this.device.nativeTransferOut(BRIDGE_OUT_ENDPOINT, BULK_OUT_TIMEOUT_MS, bytes);
+    }
   }
 
   close(): void {
@@ -269,11 +282,11 @@ export class UsbCompanionTransport extends EventEmitter implements CompanionTran
 
   private enqueue<T>(operation: () => Promise<T>): Promise<T> {
     if (this.closed) {
-      return Promise.reject(new Error('DS5 Bridge USB transport is closed.'));
+      return Promise.reject(new CompanionTransportError('DS5 Bridge USB transport is closed.'));
     }
     const run = this.queue.catch(() => undefined).then(() => {
       if (this.closed) {
-        throw new Error('DS5 Bridge USB transport is closed.');
+        throw new CompanionTransportError('DS5 Bridge USB transport is closed.');
       }
       return operation();
     });

@@ -110,6 +110,7 @@ vi.mock('./bridge-census-client', () => ({
 }));
 
 import { BridgeService } from './bridge-service';
+import { CompanionTransportError } from './companion-transport';
 import { SettingsStore } from './settings-store';
 
 type StatusOverrides = {
@@ -3922,6 +3923,37 @@ describe('BridgeService', () => {
     expect(command?.[9]).toBe(0);
     expect(device.closeCount).toBe(1);
     expect(service.getSnapshot().diagnostics.lastAck?.resultCode).toBe(ACK_RESULT.OK);
+  });
+
+  it('tolerates the bridge leaving while its bootloader ACK is read on macOS and Linux', async () => {
+    const service = serviceFixture();
+    const device = new MockHidDevice();
+    hidMock.state.devicesList = [companionDeviceInfo()];
+    hidMock.state.openDevices.set('companion-path', device);
+
+    await poll(service);
+
+    // What the usb package reports on macOS when the bridge reboots mid-request.
+    device.ackReadErrorOnce = new CompanionTransportError(
+      'DS5 Bridge USB read failed: controlTransferIn error: unknown (error 0xe00002ed)'
+    );
+    await service.mountPicoBootloader();
+
+    expect(device.sentReports.at(-1)?.[7]).toBe(COMMAND_ID.ENTER_BOOTLOADER);
+    expect(device.closeCount).toBe(1);
+    expect(service.getSnapshot().diagnostics.lastAck?.resultCode).toBe(ACK_RESULT.OK);
+  });
+
+  it('still fails a bootloader command the bridge refuses outside the USB layer', async () => {
+    const service = serviceFixture();
+    const device = new MockHidDevice();
+    hidMock.state.devicesList = [companionDeviceInfo()];
+    hidMock.state.openDevices.set('companion-path', device);
+
+    await poll(service);
+
+    device.ackReadErrorOnce = new Error('DS5 Bridge rejected the request for report 0x3.');
+    await expect(service.mountPicoBootloader()).rejects.toThrow('DS5 Bridge rejected the request for report 0x3.');
   });
 
   it('sends Pico bootloader command using an older incompatible firmware protocol minor', async () => {
