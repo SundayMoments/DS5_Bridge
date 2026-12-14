@@ -1,5 +1,6 @@
 // Plays the speaker test tone and the live microphone monitor through the
-// bridge's Windows audio endpoints, found by matching device labels.
+// bridge's audio endpoints, found by matching device labels. On Windows the
+// audio helper plays the speaker test; elsewhere playSpeakerToneFile does.
 import testSpeakerToneUrl from '../../assets/test-speaker-tone-silence-tail.mp3';
 import {
   bridgeAudioInputLabelScore,
@@ -188,7 +189,7 @@ export function resetSpeakerToneAudio(): void {
   speakerToneSinkId = null;
 }
 
-export async function playSpeakerAudioSource(sourceUrl: string): Promise<void> {
+export async function playSpeakerAudioSource(sourceUrl: string, volume = 1): Promise<void> {
   const sinkId = await findBridgeAudioOutputId(TEST_SPEAKER_ENDPOINT_ATTEMPTS);
   if (!sinkId) {
     throw new Error(BRIDGE_AUDIO_ENDPOINT_UNAVAILABLE);
@@ -215,6 +216,7 @@ export async function playSpeakerAudioSource(sourceUrl: string): Promise<void> {
   }
 
   const audio = speakerToneAudio;
+  audio.volume = Math.min(1, Math.max(0, volume));
   audio.src = sourceUrl;
   audio.currentTime = 0;
 
@@ -269,10 +271,11 @@ export async function playSpeakerAudioSource(sourceUrl: string): Promise<void> {
   });
 }
 
-export async function playSpeakerToneFile(): Promise<void> {
+/** Plays the speaker test tone at `volumePercent`, as the Windows audio helper does. */
+export async function playSpeakerToneFile(volumePercent = 100): Promise<void> {
   await playSpeakerAudioSource(getSpeakerPrerollSilenceUrl());
   await delay(25);
-  await playSpeakerAudioSource(testSpeakerToneUrl);
+  await playSpeakerAudioSource(testSpeakerToneUrl, volumePercent / 100);
 }
 
 let micListenAudio: HTMLAudioElement | null = null;

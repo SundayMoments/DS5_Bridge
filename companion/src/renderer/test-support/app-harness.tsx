@@ -2,7 +2,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { vi, type Mock } from 'vitest';
 import { DEFAULT_SETTINGS } from '../../main/settings-store';
-import type { BridgeSnapshot, CompanionSettings } from '../../shared/types';
+import type { BridgeSnapshot, CompanionSettings, PlatformCapabilities } from '../../shared/types';
 import type { BridgeStatusPayload } from '../../shared/protocol';
 import { App } from '../App';
 import { RendererLocalization } from '../composition/RendererLocalization';
@@ -158,7 +158,11 @@ const SNAPSHOT_GETTERS = new Set(['getStatus']);
  * Installs window.bridge. Every method resolves with the current snapshot
  * unless a test replaces its implementation with fn(name).mockImplementation.
  */
-export function installBridgeMock(initial: BridgeSnapshot = fixtureSnapshot()): BridgeMock {
+export function installBridgeMock(
+  initial: BridgeSnapshot = fixtureSnapshot(),
+  options: { platformCapabilities?: Partial<PlatformCapabilities> } = {}
+): BridgeMock {
+  const platformCapabilities: PlatformCapabilities = { windowsAudioHelper: true, ...options.platformCapabilities };
   let current = initial;
   const listeners = new Set<(snapshot: BridgeSnapshot) => void>();
   const fns = new Map<string, Mock>();
@@ -184,7 +188,10 @@ export function installBridgeMock(initial: BridgeSnapshot = fixtureSnapshot()): 
   }
   for (const name of SNAPSHOT_GETTERS) fn(name);
   window.bridge = new Proxy({}, {
-    get: (_target, property) => (typeof property === 'string' ? fn(property) : undefined)
+    get: (_target, property) => {
+      if (property === 'platformCapabilities') return platformCapabilities;
+      return typeof property === 'string' ? fn(property) : undefined;
+    }
   }) as typeof window.bridge;
   return {
     fn,

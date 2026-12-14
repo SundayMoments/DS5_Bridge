@@ -162,6 +162,15 @@ export type BridgeWorkspace = Pick<CompanionSettings,
   | 'chordFunctions' | 'chordAssignments'
 >;
 
+/**
+ * What the host platform offers the companion. The preload script fills it in
+ * from `process.platform`, so the renderer can replace what a platform lacks.
+ */
+export interface PlatformCapabilities {
+  /** The Windows audio helper plays the speaker and haptics tests; elsewhere the renderer plays them. */
+  windowsAudioHelper: boolean;
+}
+
 export interface HidDeviceSummary {
   path?: string;
   vendorId?: number;

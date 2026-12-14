@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act } from 'react';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   buttonByText,
   chooseOption,
@@ -14,8 +14,17 @@ import {
   unmountApp
 } from '../../test-support/app-harness';
 
+const speakerPlayback = vi.hoisted(() => ({ playTone: vi.fn(async (_volumePercent?: number) => undefined) }));
+vi.mock('./audio-playback', async (importOriginal) => ({
+  ...await importOriginal<typeof import('./audio-playback')>(),
+  playSpeakerToneFile: speakerPlayback.playTone
+}));
+
 beforeAll(installDomStubs);
-afterEach(unmountApp);
+afterEach(() => {
+  speakerPlayback.playTone.mockReset();
+  unmountApp();
+});
 
 const audioOn = { settings: { speakerEnabled: true, speakerVolumePercent: 100, hapticsBufferLength: 64 } };
 
@@ -118,6 +127,31 @@ describe('Audio page', () => {
     const page = await openPage(host, 'audio');
     expect(page.querySelector('.audio-buffer-control')?.classList.contains('disabled')).toBe(true);
     expect(page.querySelector<HTMLInputElement>('input[aria-label="Audio buffer length"]')?.disabled).toBe(true);
+  });
+
+  it('plays the speaker test itself where there is no Windows audio helper, at the speaker volume', async () => {
+    const bridge = installBridgeMock(
+      fixtureSnapshot({ settings: { ...audioOn.settings, speakerVolumePercent: 70 } }),
+      { platformCapabilities: { windowsAudioHelper: false } }
+    );
+    const host = await renderApp();
+    const page = await openPage(host, 'audio');
+
+    await click(buttonByText(page, 'Test Speaker'));
+
+    expect(speakerPlayback.playTone).toHaveBeenCalledExactlyOnceWith(70);
+    expect(bridge.fn('testSpeaker')).not.toHaveBeenCalled();
+  });
+
+  it('leaves the speaker test to the Windows audio helper', async () => {
+    const bridge = installBridgeMock(fixtureSnapshot(audioOn));
+    const host = await renderApp();
+    const page = await openPage(host, 'audio');
+
+    await click(buttonByText(page, 'Test Speaker'));
+
+    expect(bridge.fn('testSpeaker')).toHaveBeenCalledOnce();
+    expect(speakerPlayback.playTone).not.toHaveBeenCalled();
   });
 
   it('reports a failed speaker test', async () => {

@@ -18,6 +18,7 @@ import type {
   BridgeDiagnostics,
   BridgeSnapshot,
   PicoFirmwareActionResult,
+  PlatformCapabilities,
   UiLocalePreference,
   UiScalePercent,
   UiTextScalePercent,
@@ -39,7 +40,13 @@ function unwrapWakeOnLanResult<T>(result: WakeOnLanResult<T>): T {
   throw new Error(result.error);
 }
 
+// The sandboxed preload can import types only, so this is worked out here.
+const platformCapabilities: PlatformCapabilities = Object.freeze({
+  windowsAudioHelper: process.platform === 'win32'
+});
+
 const api = {
+  platformCapabilities,
   getStatus: (): Promise<BridgeSnapshot> => ipcRenderer.invoke('bridge:getStatus'),
   listDevices: () => ipcRenderer.invoke('bridge:listDevices'),
   listAudioHapticsSessions: (): Promise<AudioHapticsSession[]> => (
