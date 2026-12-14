@@ -105,7 +105,7 @@ import {
   type SystemAudioHapticsConfig
 } from './audio-helper';
 import type { BootloaderAuthorizationStorePort } from './bootloader-authorization-store';
-import { BridgeCensusClient, type BridgeCensusPort } from './bridge-census-client';
+import { createBridgeCensusSource, type BridgeCensusPort } from './bridge-census-client';
 import { claimBridgeContainer, isBridgeOnlyPath, projectBridgeDevices, uniqueIdForCensusRow } from './bridge-order';
 import { CompanionDebugConfig } from './debug-config';
 import { PicoBootloaderAuthorizationCoordinator } from './pico-bootloader-authorization-coordinator';
@@ -1275,7 +1275,7 @@ async function runElevatedWindowsDeviceCleanup(scriptPath: string, logPath: stri
 
 export class BridgeService extends EventEmitter {
   private device: CompanionTransport | null = null;
-  private readonly bridgeCensusSource: BridgeCensusPort = new BridgeCensusClient();
+  private readonly bridgeCensusSource: BridgeCensusPort = createBridgeCensusSource(() => this.hidDiscovery.listDevices());
   private bridgeCensus: BridgeCensus | null = null;
   private lastBridgeCensusAt = 0;
   /** Set when the transport opens; the first status read then checks the census lists its path. */

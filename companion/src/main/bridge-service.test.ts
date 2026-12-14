@@ -96,7 +96,7 @@ vi.mock('./audio-helper', async (importOriginal) => {
 // each census is the mocked list.
 const censusClientMock = vi.hoisted(() => ({ resident: true }));
 vi.mock('./bridge-census-client', () => ({
-  BridgeCensusClient: class {
+  createBridgeCensusSource: () => new (class {
     list() {
       return audioHelperMock.listBridges();
     }
@@ -106,7 +106,7 @@ vi.mock('./bridge-census-client', () => ({
     }
 
     stop() {}
-  }
+  })()
 }));
 
 import { BridgeService } from './bridge-service';
