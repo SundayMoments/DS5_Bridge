@@ -9,11 +9,12 @@
 //   - vendor control OUT 0x32 (set report)  [not exercised: it changes state]
 //   - bulk OUT endpoint 0x07                [claim only, nothing is written]
 //
-// It only reads reports, so it leaves the bridge's settings unchanged.
+// The `usb` package (like WebUSB) only sends interface-addressed control
+// transfers on a claimed interface, so the vendor interface is claimed before
+// the reads. It only reads reports, so it leaves the bridge's settings
+// unchanged.
 //
-// Usage: node scripts/usb-transport-spike.mjs [--claim] [--verbose]
-//   --claim    also claim and release the vendor interface (proves the bulk
-//              OUT path could be used while the OS holds the other interfaces)
+// Usage: node scripts/usb-transport-spike.mjs [--verbose]
 
 import { usb } from 'usb';
 
@@ -38,7 +39,6 @@ const REPORTS = [
 ];
 
 const args = new Set(process.argv.slice(2));
-const claim = args.has('--claim');
 const verbose = args.has('--verbose');
 
 const hex = (value, width = 4) => `0x${value.toString(16).padStart(width, '0')}`;
@@ -115,6 +115,14 @@ async function probe(device) {
   }
 
   try {
+    try {
+      await device.claimInterface(interfaceNumber);
+      console.log(`  PASS claimInterface(${interfaceNumber})`);
+    } catch (error) {
+      console.log(`  FAIL claimInterface(${interfaceNumber}): ${error.message}`);
+      return false;
+    }
+
     for (const [reportId, name] of REPORTS) {
       try {
         const report = await readReport(device, interfaceNumber, reportId);
@@ -130,16 +138,12 @@ async function probe(device) {
       }
     }
 
-    if (claim) {
-      try {
-        await device.claimInterface(interfaceNumber);
-        console.log(`  PASS claimInterface(${interfaceNumber})`);
-        await device.releaseInterface(interfaceNumber);
-        console.log(`  PASS releaseInterface(${interfaceNumber})`);
-      } catch (error) {
-        ok = false;
-        console.log(`  FAIL claim/release interface ${interfaceNumber}: ${error.message}`);
-      }
+    try {
+      await device.releaseInterface(interfaceNumber);
+      console.log(`  PASS releaseInterface(${interfaceNumber})`);
+    } catch (error) {
+      ok = false;
+      console.log(`  FAIL releaseInterface(${interfaceNumber}): ${error.message}`);
     }
   } finally {
     await device.close().catch(() => {});
