@@ -14,6 +14,7 @@ import {
   type ChordMediaAction,
   type ChordStarterId
 } from '@shared/protocol';
+import type { PlatformCapabilities } from '@shared/types';
 import { REMAP_BUTTONS, REMAP_STANDARD_TARGET_BUTTON_IDS, psHomeGlyphUrl } from '../button-remapping/remap-buttons';
 
 export type ChordStarterDefinition = {
@@ -423,4 +424,19 @@ export function chordAssignmentKey(assignment: ChordAssignment): string {
 
 export function createChordAssignmentId(starter: ChordStarterId, button: ChordAssignableButtonId): string {
   return `chord-${starter}-${button}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+/** Keyboard and media chords type on this computer through the Windows helper. */
+export function chordFunctionTypeAvailable(type: ChordFunctionType, capabilities: PlatformCapabilities): boolean {
+  return type === 'controller-setting' || capabilities.keyboardChords;
+}
+
+/** Audio Haptics and the Xbox persona are Windows-only, so their chord actions are too. */
+export function chordControllerSettingAvailable(
+  value: ChordControllerSettingSelectValue,
+  capabilities: PlatformCapabilities
+): boolean {
+  if (value === 'toggle-audio-haptics') return capabilities.systemAudioHaptics;
+  if (value === 'persona-xbox') return capabilities.xboxPersona;
+  return true;
 }

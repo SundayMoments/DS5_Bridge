@@ -82,6 +82,24 @@ describe('Wake PC settings', () => {
     expect(host.querySelector('.wake-on-lan-state')?.textContent).toBe('Setup required');
   });
 
+  it('says Wake-on-LAN setup is Windows-only on macOS and Linux, and never reads adapters', async () => {
+    const previousBridge = window.bridge;
+    window.bridge = { platform: 'darwin' } as typeof window.bridge;
+    try {
+      const api = apiMock();
+      await render(api);
+      expect([...host.querySelectorAll('.settings-menu-row strong')].map((label) => label.textContent))
+        .toEqual(['Wake PC on Controller', 'Wake-on-LAN']);
+      expect(host.querySelector('.wake-on-lan-settings')).toBeNull();
+      expect([...host.querySelectorAll('.settings-menu-row')].at(-1)?.textContent)
+        .toContain('Available on Windows only for now');
+      expect(api.getWakeOnLan).not.toHaveBeenCalled();
+      expect(api.getWakeOnLanTargets).not.toHaveBeenCalled();
+    } finally {
+      window.bridge = previousBridge;
+    }
+  });
+
   it('shows Not connected in the Wake-on-LAN header without a bridge', async () => {
     const api = apiMock();
     await render(api, null, model(false));

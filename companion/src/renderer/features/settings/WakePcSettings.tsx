@@ -5,6 +5,7 @@ import {
   settingsUnsupportedMessage,
   type SettingsCategoryProps
 } from './SettingsCategoryContentSupport';
+import { platformCapabilities } from '../../common/platform-capabilities';
 import { WakeOnLanSettings } from './WakeOnLanSettings';
 import './wake-pc-settings.css';
 
@@ -30,15 +31,25 @@ export function WakePcSettings({ model, actions, active, matchingSettingIds }: S
       />
     </SearchableSetting>
     {/* Mounted through searches, so a running test and its draft survive a query that hides it. */}
-    <WakeOnLanSettings
-      active={active}
-      connected={model.connected}
-      connectionKey={model.wakeOnLan.connectionKey}
-      controllerConnected={model.wakeOnLan.controllerConnected}
-      firmwareUpdateRequired={model.wakeOnLan.firmwareUpdateRequired}
-      api={actions.wakeOnLan}
-      searchMatch={Boolean(matchingSettingIds?.has('wake-on-lan'))}
-      hidden={!wakeOnLanMatched}
-    />
+    {platformCapabilities().wakeOnLanSetup ? (
+      <WakeOnLanSettings
+        active={active}
+        connected={model.connected}
+        connectionKey={model.wakeOnLan.connectionKey}
+        controllerConnected={model.wakeOnLan.controllerConnected}
+        firmwareUpdateRequired={model.wakeOnLan.firmwareUpdateRequired}
+        api={actions.wakeOnLan}
+        searchMatch={Boolean(matchingSettingIds?.has('wake-on-lan'))}
+        hidden={!wakeOnLanMatched}
+      />
+    ) : (
+      // Setup reads this computer's Ethernet adapters through the Windows helper.
+      <div className="settings-menu-row" hidden={!wakeOnLanMatched}>
+        <div className="settings-menu-copy">
+          <strong>Wake-on-LAN</strong>
+          <span>Available on Windows only for now</span>
+        </div>
+      </div>
+    )}
   </>;
 }

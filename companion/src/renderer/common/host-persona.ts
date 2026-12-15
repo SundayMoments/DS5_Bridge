@@ -1,4 +1,5 @@
 import type { HostPersonaMode } from '@shared/protocol';
+import { platformCapabilities } from './platform-capabilities';
 
 /** The controller the bridge presents to the PC. Product names stay in English. */
 export const HOST_PERSONA_OPTIONS: Array<[string, HostPersonaMode]> = [
@@ -15,3 +16,8 @@ export const HOST_PERSONA_ABBREVIATIONS: Record<HostPersonaMode, string> = {
   ds4: 'DS4',
   xbox: 'XBOX'
 };
+
+/** Xbox needs the Windows Xbox 360 controller driver; the other personas work everywhere. */
+export function hostPersonaAvailableHere(mode: HostPersonaMode): boolean {
+  return mode !== 'xbox' || platformCapabilities().xboxPersona;
+}

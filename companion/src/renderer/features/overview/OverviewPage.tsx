@@ -19,7 +19,7 @@ import dpadUpGlyphUrl from '@product-assets/glyphs/ps5-buttons-outline-white/svg
 import psHomeGlyphUrl from '@product-assets/glyphs/ps5-buttons-outline-white/svg/Home.svg';
 import triangleGlyphUrl from '@product-assets/glyphs/ps5-buttons-outline-white/svg/Triangle.svg';
 import { CONTROLLER_POWER_SAVING_CAP_PERCENT } from '../../common/controller-power-saving';
-import { HOST_PERSONA_ABBREVIATIONS, HOST_PERSONA_OPTIONS } from '../../common/host-persona';
+import { HOST_PERSONA_ABBREVIATIONS, HOST_PERSONA_OPTIONS, hostPersonaAvailableHere } from '../../common/host-persona';
 import { PERCENT_SLIDER_TICKS } from '../../common/slider-ticks';
 import type { ControllerAudioController } from '../controller-audio';
 import { MIC_VOLUME_STEP, SPEAKER_VOLUME_STEP, snapMicVolume, snapSpeakerVolume } from '../controller-audio/model';
@@ -175,8 +175,9 @@ export function OverviewPage({
           <div className="overview-persona-grid" aria-label="Host controller persona">
             {HOST_PERSONA_OPTIONS.map(([label, mode]) => {
               const selected = status.hostPersonaMode === mode;
+              const availableHere = hostPersonaAvailableHere(mode);
               const disabled = !system.hostPersonaSwitchAvailable
-                || (!system.supportedHostPersonaModes.includes(mode) && !selected);
+                || ((!system.supportedHostPersonaModes.includes(mode) || !availableHere) && !selected);
               return (
                 <button
                   key={mode}
@@ -185,7 +186,7 @@ export function OverviewPage({
                   aria-pressed={selected}
                   aria-label={`Switch to ${label} mode`}
                   disabled={disabled}
-                  title={`Switch to ${label} mode`}
+                  title={availableHere ? `Switch to ${label} mode` : 'Available on Windows only for now'}
                   onClick={() => {
                     if (!selected) {
                       system.setHostPersonaMode(mode);

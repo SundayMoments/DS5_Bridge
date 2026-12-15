@@ -3,6 +3,7 @@ import type { AppRuntime } from '../../composition/app-runtime';
 import { CHORD_MUTE_STARTER_ID, ChordAssignableButtonId, ChordAssignment, ChordControllerSettingAction, ChordFunction, ChordStarterId, MAX_CHORD_ASSIGNMENTS, MAX_CHORD_FUNCTION_NAME_LENGTH, MAX_KEYBOARD_FUNCTION_KEYS, isChordBindingAllowed, normalizeChordControllerSettingStepPercent } from '@shared/protocol';
 import { CHORD_BUTTON_MENU_IDS, CHORD_KEYBOARD_MODIFIER_OPTIONS, CHORD_STARTERS, CHORD_STARTER_OPTIONS, CHORD_UNASSIGNED_BUTTON, ChordAssignmentDraftRow, ChordAssignmentDragSession, ChordAssignmentDropHint, ChordAssignmentScrollbarState, ChordButtonSelectValue, ChordFunctionDialogMode, ChordFunctionDialogState, ChordFunctionDraft, ChordKeyboardModifier, EMPTY_CHORD_FUNCTION_DRAFT, chordAssignmentKey, chordBindingKey, chordButtonLabel, chordFunctionFromDraft, chordFunctionSummary, chordFunctionToDraft, chordKeyboardKeyUnavailable, chordKeyboardModifierUnavailable, createChordAssignmentId } from './model';
 import { REMAP_STANDARD_TARGET_BUTTON_IDS } from '../button-remapping/remap-buttons';
+import { platformCapabilities } from '../../common/platform-capabilities';
 
 export interface ChordsControllerInput {
   /** The Chords page is open; the assignment scrollbar is measured only then. */
@@ -231,6 +232,8 @@ export function useChordsController(runtime: AppRuntime, { active, showDualSense
     const id = `function-${Date.now().toString(36)}`;
     const nextDraft: ChordFunctionDraft = {
       ...EMPTY_CHORD_FUNCTION_DRAFT,
+      // Without keyboard chords here, start with a controller setting that works.
+      ...(platformCapabilities().keyboardChords ? {} : { type: 'controller-setting' as const }),
       id,
       name: `Function ${chordFunctions.length + 1}`
     };

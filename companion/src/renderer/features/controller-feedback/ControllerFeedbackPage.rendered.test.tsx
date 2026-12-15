@@ -119,7 +119,7 @@ describe('Haptics page', () => {
   it('plays the haptics test itself where there is no Windows audio helper, at the bridge gain', async () => {
     const bridge = installBridgeMock(
       fixtureSnapshot({ settings: { hapticsEnabled: true, hapticsGainPercent: 130 } }),
-      { platformCapabilities: { windowsAudioHelper: false } }
+      { platform: 'darwin' }
     );
     const host = await renderApp();
     const page = await openPage(host, 'haptics');
@@ -135,7 +135,7 @@ describe('Haptics page', () => {
     const reason = 'The controller audio endpoint is unavailable. Close any games using the controller and try again.';
     installBridgeMock(
       fixtureSnapshot({ settings: { hapticsEnabled: true } }),
-      { platformCapabilities: { windowsAudioHelper: false } }
+      { platform: 'darwin' }
     );
     hapticsPlayback.play.mockRejectedValueOnce(new Error(reason));
     const host = await renderApp();

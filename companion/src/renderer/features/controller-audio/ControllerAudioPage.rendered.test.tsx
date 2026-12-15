@@ -132,7 +132,7 @@ describe('Audio page', () => {
   it('plays the speaker test itself where there is no Windows audio helper, at the speaker volume', async () => {
     const bridge = installBridgeMock(
       fixtureSnapshot({ settings: { ...audioOn.settings, speakerVolumePercent: 70 } }),
-      { platformCapabilities: { windowsAudioHelper: false } }
+      { platform: 'darwin' }
     );
     const host = await renderApp();
     const page = await openPage(host, 'audio');

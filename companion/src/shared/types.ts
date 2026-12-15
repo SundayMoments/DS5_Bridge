@@ -163,12 +163,27 @@ export type BridgeWorkspace = Pick<CompanionSettings,
 >;
 
 /**
- * What the host platform offers the companion. The preload script fills it in
- * from `process.platform`, so the renderer can replace what a platform lacks.
+ * What the host platform offers the companion, from `platformCapabilitiesFor`
+ * in shared/platform-capabilities.ts, so the UI can replace or hide what a
+ * platform lacks.
  */
 export interface PlatformCapabilities {
   /** The Windows audio helper plays the speaker and haptics tests; elsewhere the renderer plays them. */
   windowsAudioHelper: boolean;
+  /** Audio Haptics: system or per-app audio turned into haptics by the helper's loopback capture. */
+  systemAudioHaptics: boolean;
+  /** Chord functions that type keyboard shortcuts or media keys on this computer. */
+  keyboardChords: boolean;
+  /** Making the bridge the default audio output again after a persona switch. */
+  defaultOutputSwitch: boolean;
+  /** Holding the bridge's microphone open so its duplex audio keeps streaming. */
+  micKeepalive: boolean;
+  /** Wake-on-LAN setup: this computer's Ethernet adapters and its wake readiness checks. */
+  wakeOnLanSetup: boolean;
+  /** Emergency Device Repair, which clears stale Windows device entries. */
+  deviceRepair: boolean;
+  /** The Xbox persona, which needs the Windows Xbox 360 controller driver. */
+  xboxPersona: boolean;
 }
 
 export interface HidDeviceSummary {

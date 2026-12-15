@@ -12,8 +12,9 @@ import type { BridgeSnapshot } from '@shared/types';
 import { InlineSelect as CustomSelect } from '../../components/InlineSelect';
 import type { ChordsController } from './use-chords-controller';
 import { CHORD_CONTROLLER_SETTING_STEP_MAX, CHORD_CONTROLLER_SETTING_STEP_MIN, ChordFunction, MAX_KEYBOARD_FUNCTION_KEYS, normalizeChordControllerSettingStepPercent } from '@shared/protocol';
-import { CHORD_CONTROLLER_SETTING_ACTION_OPTIONS, CHORD_FUNCTION_TYPE_OPTIONS, CHORD_KEYBOARD_KEY_MAX_LABEL_LENGTH, CHORD_KEYBOARD_KEY_OPTIONS, CHORD_KEYBOARD_MODIFIER_OPTIONS, CHORD_MEDIA_ACTION_OPTIONS, CHORD_UNASSIGNED_BUTTON, chordAssignmentKey, chordAssignmentLabel, chordControllerSettingActionFromSelectValue, chordControllerSettingAdjustmentText, chordControllerSettingSelectValue, chordFunctionSummary, chordFunctionToDraft, chordFunctionTypeLabel, chordKeyboardKeyUnavailable, chordKeyboardModifierUnavailable, chordNotchTargetForAction } from './model';
+import { CHORD_CONTROLLER_SETTING_ACTION_OPTIONS, CHORD_FUNCTION_TYPE_OPTIONS, chordControllerSettingAvailable, chordFunctionTypeAvailable, CHORD_KEYBOARD_KEY_MAX_LABEL_LENGTH, CHORD_KEYBOARD_KEY_OPTIONS, CHORD_KEYBOARD_MODIFIER_OPTIONS, CHORD_MEDIA_ACTION_OPTIONS, CHORD_UNASSIGNED_BUTTON, chordAssignmentKey, chordAssignmentLabel, chordControllerSettingActionFromSelectValue, chordControllerSettingAdjustmentText, chordControllerSettingSelectValue, chordFunctionSummary, chordFunctionToDraft, chordFunctionTypeLabel, chordKeyboardKeyUnavailable, chordKeyboardModifierUnavailable, chordNotchTargetForAction } from './model';
 import { ChordButtonGlyphOption, ChordStarterGlyphOption } from './ChordGlyphs';
+import { platformCapabilities } from '../../common/platform-capabilities';
 
 export interface ChordsPageProps {
   readonly active: boolean;
@@ -244,6 +245,7 @@ export function ChordsPage({ active, controller, snapshot, pendingAction }: Chor
                     value={chordFunctionDraft.type}
                     options={CHORD_FUNCTION_TYPE_OPTIONS}
                     disabled={pendingAction !== null}
+                    isOptionDisabled={(type) => !chordFunctionTypeAvailable(type, platformCapabilities())}
                     ariaLabel="Chord function type"
                     onChange={(value) => {
                       const nextDraft = { ...chordFunctionDraft, type: value };
@@ -252,6 +254,10 @@ export function ChordsPage({ active, controller, snapshot, pendingAction }: Chor
                     }}
                   />
                 </label>
+
+                {!chordFunctionTypeAvailable(chordFunctionDraft.type, platformCapabilities()) && (
+                  <p className="chords-unavailable-note" role="note">Available on Windows only for now</p>
+                )}
 
                 {chordFunctionDraft.type === 'keyboard' && (
                   <div
@@ -315,6 +321,7 @@ export function ChordsPage({ active, controller, snapshot, pendingAction }: Chor
                       value={chordControllerSettingSelectValue(chordFunctionDraft.controllerAction)}
                       options={CHORD_CONTROLLER_SETTING_ACTION_OPTIONS}
                       disabled={pendingAction !== null}
+                      isOptionDisabled={(value) => !chordControllerSettingAvailable(value, platformCapabilities())}
                       ariaLabel="Chord controller setting action"
                       onChange={(value) => {
                         const nextDraft = {

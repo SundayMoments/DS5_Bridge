@@ -15,6 +15,7 @@ import {
   snapMicVolume,
   snapSpeakerVolume
 } from './model';
+import { platformCapabilities } from '../../common/platform-capabilities';
 
 export interface ControllerAudioControllerInput {
   /** Speaker and mic tests wait for a light bar change to land. */
@@ -320,7 +321,7 @@ export function useControllerAudioController(runtime: AppRuntime, { lightbarComm
           await delay(TEST_SPEAKER_VOLUME_SETTLE_MS);
         }
         let next: BridgeSnapshot;
-        if (window.bridge.platformCapabilities?.windowsAudioHelper ?? true) {
+        if (platformCapabilities().windowsAudioHelper) {
           next = await window.bridge.testSpeaker();
         } else {
           const volumePercent = (await window.bridge.getStatus()).settings.speakerVolumePercent;

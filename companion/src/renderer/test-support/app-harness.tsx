@@ -2,7 +2,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { vi, type Mock } from 'vitest';
 import { DEFAULT_SETTINGS } from '../../main/settings-store';
-import type { BridgeSnapshot, CompanionSettings, PlatformCapabilities } from '../../shared/types';
+import type { BridgeSnapshot, CompanionSettings } from '../../shared/types';
 import type { BridgeStatusPayload } from '../../shared/protocol';
 import { App } from '../App';
 import { RendererLocalization } from '../composition/RendererLocalization';
@@ -160,9 +160,8 @@ const SNAPSHOT_GETTERS = new Set(['getStatus']);
  */
 export function installBridgeMock(
   initial: BridgeSnapshot = fixtureSnapshot(),
-  options: { platformCapabilities?: Partial<PlatformCapabilities> } = {}
+  options: { platform?: NodeJS.Platform } = {}
 ): BridgeMock {
-  const platformCapabilities: PlatformCapabilities = { windowsAudioHelper: true, ...options.platformCapabilities };
   let current = initial;
   const listeners = new Set<(snapshot: BridgeSnapshot) => void>();
   const fns = new Map<string, Mock>();
@@ -189,7 +188,7 @@ export function installBridgeMock(
   for (const name of SNAPSHOT_GETTERS) fn(name);
   window.bridge = new Proxy({}, {
     get: (_target, property) => {
-      if (property === 'platformCapabilities') return platformCapabilities;
+      if (property === 'platform') return options.platform ?? 'win32';
       return typeof property === 'string' ? fn(property) : undefined;
     }
   }) as typeof window.bridge;

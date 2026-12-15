@@ -8,7 +8,7 @@ import {
   type PollingRateMode
 } from '@shared/protocol';
 import type { AppRuntime } from '../../composition/app-runtime';
-import { HOST_PERSONA_OPTIONS } from '../../common/host-persona';
+import { HOST_PERSONA_OPTIONS, hostPersonaAvailableHere } from '../../common/host-persona';
 import { audioDebugReport, firmwareLogStatus } from './diagnostics';
 
 export type ControllerProfileDialogMode = 'save' | 'rename' | 'delete';
@@ -55,7 +55,8 @@ export function useSystemController(runtime: AppRuntime, { active }: SystemContr
     && !personaTransitionActive;
   const supportedHostPersonaModes: HostPersonaMode[] = snapshot?.status?.supportedHostPersonaModes ?? ['dualsense'];
   const hostPersonaOptions = HOST_PERSONA_OPTIONS.filter(([, mode]) => (
-    supportedHostPersonaModes.includes(mode) || snapshot?.settings.hostPersonaMode === mode
+    snapshot?.settings.hostPersonaMode === mode
+    || (supportedHostPersonaModes.includes(mode) && hostPersonaAvailableHere(mode))
   ));
   const firmwareUpdateAvailable = Boolean(snapshot?.diagnostics.firmwareUpdateAvailable);
   const statusTone = personaTransitionActive

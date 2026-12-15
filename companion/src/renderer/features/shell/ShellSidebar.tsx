@@ -4,12 +4,14 @@ import { ShellSidebarHeader } from './ShellSidebarHeader';
 import {
   CONTROL_TAB_DEFINITIONS,
   CONTROL_TAB_GROUPS,
+  controlTabAvailable,
   controlTabGroupFor,
   sidebarTabFor,
   type ControlTab,
   type ControlTabDefinition,
   type ControlTabGroupId
 } from './control-tabs';
+import { platformCapabilities } from '../../common/platform-capabilities';
 import './shell-sidebar.css';
 
 export type ShellSidebarProps = Readonly<{
@@ -83,7 +85,8 @@ export function ShellSidebar({
         <nav className="control-tabs" aria-label="Controls">
           <div className="control-tab-list">
             {renderTabButton(CONTROL_TAB_DEFINITIONS.overview)}
-            {CONTROL_TAB_GROUPS.map(({ id, label, Icon, tabs }) => {
+            {CONTROL_TAB_GROUPS.map(({ id, label, Icon, tabs: groupTabs }) => {
+              const tabs = groupTabs.filter((tab) => controlTabAvailable(tab.id, platformCapabilities()));
               const expanded = openGroupId === id;
               const containsActiveTab = tabs.some(({ id: tabId }) => tabId === currentTab);
               const triggerId = `control-group-${id}`;
