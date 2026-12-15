@@ -1,0 +1,14 @@
+# DS5 Bridge: lets the signed-in user open the bridge's companion interface
+# without root. One line for each USB identity the bridge takes: the
+# DualSense, DualSense Edge and DualShock 4 personas, the Xbox persona, and
+# bridge-only mode. "uaccess" grants the active desktop session access.
+#
+# Install by hand (the .deb does this for you):
+#   sudo install -m 0644 70-ds5-bridge.rules /etc/udev/rules.d/
+#   sudo udevadm control --reload-rules && sudo udevadm trigger
+
+SUBSYSTEM=="usb", ATTRS{idVendor}=="054c", ATTRS{idProduct}=="0ce6", MODE="0660", TAG+="uaccess"
+SUBSYSTEM=="usb", ATTRS{idVendor}=="054c", ATTRS{idProduct}=="0df2", MODE="0660", TAG+="uaccess"
+SUBSYSTEM=="usb", ATTRS{idVendor}=="054c", ATTRS{idProduct}=="09cc", MODE="0660", TAG+="uaccess"
+SUBSYSTEM=="usb", ATTRS{idVendor}=="1209", ATTRS{idProduct}=="db05", MODE="0660", TAG+="uaccess"
+SUBSYSTEM=="usb", ATTRS{idVendor}=="1209", ATTRS{idProduct}=="db08", MODE="0660", TAG+="uaccess"

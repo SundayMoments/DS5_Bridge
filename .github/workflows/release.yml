@@ -271,6 +271,175 @@ jobs:
           $assets = Get-ChildItem artifacts -File | ForEach-Object { $_.FullName }
           gh release upload $env:RELEASE_TAG @assets --clobber
 
+  companion-mac:
+    name: Build and upload macOS companion
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout release ref
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+          submodules: recursive
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: companion/package-lock.json
+
+      # The Arm toolchain builds the bundled Pico Universal Flash Nuke.
+      - name: Set up Arm GNU Toolchain
+        uses: carlosperate/arm-none-eabi-gcc-action@v1.12.3
+        with:
+          release: '15.2.Rel1'
+
+      - name: Install firmware build dependencies
+        run: brew install ninja
+
+      - name: Download Pico SDK
+        shell: pwsh
+        run: |
+          git clone --depth 1 --branch "$env:PICO_SDK_REF" https://github.com/raspberrypi/pico-sdk.git "$env:PICO_SDK_PATH"
+          git -C "$env:PICO_SDK_PATH" submodule update --init --recursive
+
+      - name: Switch TinyUSB to configured revision
+        shell: pwsh
+        run: |
+          $tinyUsbPath = Join-Path $env:PICO_SDK_PATH 'lib/tinyusb'
+          git -C "$tinyUsbPath" rev-parse -q --verify "$env:TINYUSB_REF^{commit}" 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            git -C "$tinyUsbPath" fetch --depth 1 origin "$env:TINYUSB_REF"
+          }
+          git -C "$tinyUsbPath" checkout --detach "$env:TINYUSB_REF"
+          if ((git -C "$tinyUsbPath" rev-parse HEAD).Trim() -ne $env:TINYUSB_REF) {
+            throw 'TinyUSB revision mismatch.'
+          }
+
+      - name: Install companion dependencies
+        working-directory: companion
+        run: npm ci
+
+      - name: Apply companion prerelease version
+        if: env.RELEASE_BUILD_VERSION != ''
+        working-directory: companion
+        shell: pwsh
+        env:
+          BUILD_VERSION: ${{ env.RELEASE_BUILD_VERSION }}
+        run: |
+          $packageVersion = [string] (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $buildVersion = $env:BUILD_VERSION -replace '^v', ''
+          if ($buildVersion -notmatch '^\d+\.\d+\.\d+-beta\.\d+$') {
+            throw 'build_version must use MAJOR.MINOR.PATCH-beta.NUMBER format'
+          }
+          if (-not $buildVersion.StartsWith("$packageVersion-beta.")) {
+            throw "build_version must be based on companion version $packageVersion"
+          }
+          npm version $buildVersion --no-git-tag-version --allow-same-version
+          if ($LASTEXITCODE -ne 0) {
+            throw 'Unable to apply companion prerelease version.'
+          }
+
+      - name: Build macOS disk images and zips
+        working-directory: companion
+        run: npm run installer:mac
+
+      - name: Upload companion assets to release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          shopt -s nullglob
+          # Ad-hoc signed, not notarized: see the README for opening it the first time.
+          assets=(companion/artifacts/installer/DS5-Bridge-Companion-*-mac-*.dmg companion/artifacts/installer/DS5-Bridge-Companion-*-mac-*.zip)
+          if [ ${#assets[@]} -ne 4 ]; then echo "Expected 4 macOS installers, found ${#assets[@]}"; exit 1; fi
+          gh release upload "$RELEASE_TAG" "${assets[@]}" --clobber
+
+  companion-linux:
+    name: Build and upload Linux companion
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout release ref
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+          submodules: recursive
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: companion/package-lock.json
+
+      # The Arm toolchain builds the bundled Pico Universal Flash Nuke.
+      - name: Set up Arm GNU Toolchain
+        uses: carlosperate/arm-none-eabi-gcc-action@v1.12.3
+        with:
+          release: '15.2.Rel1'
+
+      - name: Install firmware build dependencies
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+
+      - name: Download Pico SDK
+        shell: pwsh
+        run: |
+          git clone --depth 1 --branch "$env:PICO_SDK_REF" https://github.com/raspberrypi/pico-sdk.git "$env:PICO_SDK_PATH"
+          git -C "$env:PICO_SDK_PATH" submodule update --init --recursive
+
+      - name: Switch TinyUSB to configured revision
+        shell: pwsh
+        run: |
+          $tinyUsbPath = Join-Path $env:PICO_SDK_PATH 'lib/tinyusb'
+          git -C "$tinyUsbPath" rev-parse -q --verify "$env:TINYUSB_REF^{commit}" 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            git -C "$tinyUsbPath" fetch --depth 1 origin "$env:TINYUSB_REF"
+          }
+          git -C "$tinyUsbPath" checkout --detach "$env:TINYUSB_REF"
+          if ((git -C "$tinyUsbPath" rev-parse HEAD).Trim() -ne $env:TINYUSB_REF) {
+            throw 'TinyUSB revision mismatch.'
+          }
+
+      - name: Install companion dependencies
+        working-directory: companion
+        run: npm ci
+
+      - name: Apply companion prerelease version
+        if: env.RELEASE_BUILD_VERSION != ''
+        working-directory: companion
+        shell: pwsh
+        env:
+          BUILD_VERSION: ${{ env.RELEASE_BUILD_VERSION }}
+        run: |
+          $packageVersion = [string] (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $buildVersion = $env:BUILD_VERSION -replace '^v', ''
+          if ($buildVersion -notmatch '^\d+\.\d+\.\d+-beta\.\d+$') {
+            throw 'build_version must use MAJOR.MINOR.PATCH-beta.NUMBER format'
+          }
+          if (-not $buildVersion.StartsWith("$packageVersion-beta.")) {
+            throw "build_version must be based on companion version $packageVersion"
+          }
+          npm version $buildVersion --no-git-tag-version --allow-same-version
+          if ($LASTEXITCODE -ne 0) {
+            throw 'Unable to apply companion prerelease version.'
+          }
+
+      - name: Build Linux AppImage and .deb
+        working-directory: companion
+        run: npm run installer:linux
+
+      - name: Upload companion assets to release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          shopt -s nullglob
+          assets=(companion/artifacts/installer/DS5-Bridge-Companion-*-linux-*.AppImage companion/artifacts/installer/DS5-Bridge-Companion-*-linux-*.deb)
+          if [ ${#assets[@]} -ne 2 ]; then echo "Expected 2 Linux packages, found ${#assets[@]}"; exit 1; fi
+          gh release upload "$RELEASE_TAG" "${assets[@]}" --clobber
+
   metadata:
     name: Upload release metadata
     runs-on: ubuntu-latest

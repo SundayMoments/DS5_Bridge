@@ -194,7 +194,7 @@ function embeddedNukeSha256(): string {
 
 async function verifyNukeUf2Sha256(sourcePath: string, sha256Path?: string): Promise<Buffer> {
   if (!sha256Path) {
-    throw new Error('Pico flash nuke SHA-256 manifest is missing. Run tools\\build-pico-universal-flash-nuke.ps1 from the repository root.');
+    throw new Error('Pico flash nuke SHA-256 manifest is missing. Run npm run build:firmware-tools in companion.');
   }
 
   const expected = embeddedNukeSha256();
@@ -257,7 +257,7 @@ export async function nukePicoFlash(
   options: PicoFirmwareUpdateOptions
 ): Promise<PicoFirmwareActionResult> {
   if (!options.nukeUf2Path) {
-    throw new Error('Pico flash nuke UF2 is missing. Run tools\\build-pico-universal-flash-nuke.ps1 from the repository root.');
+    throw new Error('Pico flash nuke UF2 is missing. Run npm run build:firmware-tools in companion.');
   }
   const sourcePath = options.nukeUf2Path;
   const verifiedBytes = await verifyNukeUf2Sha256(sourcePath, options.nukeUf2Sha256Path);

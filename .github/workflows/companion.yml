@@ -9,8 +9,13 @@ on:
 
 jobs:
   companion:
-    name: Typecheck, test, and build
-    runs-on: windows-latest
+    name: Typecheck, test, and build (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # The audio helper and its tests are Windows-only; npm skips them elsewhere.
+        os: [windows-latest, macos-latest, ubuntu-latest]
 
     steps:
       - name: Checkout repository
@@ -26,15 +31,26 @@ jobs:
           cache-dependency-path: companion/package-lock.json
 
       - name: Set up .NET
+        if: runner.os == 'Windows'
         uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 9.0.x
+
+      # The firmware unit tests build with CMake and Ninja.
+      - name: Install Ninja (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ninja
+
+      - name: Install Ninja (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
 
       - name: Install companion dependencies
         working-directory: companion
         run: npm ci
 
       - name: Build audio helper
+        if: runner.os == 'Windows'
         working-directory: companion
         run: npm run build:audio-helper
 

@@ -976,7 +976,7 @@ function resolvePicoUniversalFlashNukePath(): string {
 
   const nukePath = candidates.find((candidate) => fs.existsSync(candidate));
   if (!nukePath) {
-    throw new Error('Pico flash nuke UF2 is missing. Run tools\\build-pico-universal-flash-nuke.ps1 from the repository root.');
+    throw new Error('Pico flash nuke UF2 is missing. Run npm run build:firmware-tools in companion.');
   }
   return nukePath;
 }
@@ -993,7 +993,7 @@ function resolvePicoUniversalFlashNukeSha256Path(): string {
 
   const sha256Path = candidates.find((candidate) => fs.existsSync(candidate));
   if (!sha256Path) {
-    throw new Error('Pico flash nuke SHA-256 manifest is missing. Run tools\\build-pico-universal-flash-nuke.ps1 from the repository root.');
+    throw new Error('Pico flash nuke SHA-256 manifest is missing. Run npm run build:firmware-tools in companion.');
   }
   return sha256Path;
 }
