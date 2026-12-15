@@ -5,6 +5,48 @@
 Run the DS5 Bridge companion app on macOS (Apple Silicon and Intel) and Linux
 (x64) against the same firmware, without changing behavior on Windows.
 
+## Status
+
+Phase 1 is done on the `feat/macos-linux-support` branch. The sections after
+this one are the plan as first written, kept as the design record; this list
+says what was built and where it departs from that plan.
+
+- **Transport** (`usb-companion-transport.ts`, `open-companion-transport.ts`).
+  The `usb` package from version 3 is built on the Rust `nusb` library, not
+  libusb, and has a WebUSB-style API: the transport uses its
+  `nativeControlTransferIn/Out` and `nativeTransferOut` calls. Interface
+  control transfers fail with "invalid state" until the interface is claimed,
+  so the transport claims it when it opens and holds it until it closes. A
+  failure in the USB layer is a `CompanionTransportError`, so a bridge that
+  reboots into its bootloader mid-request counts as the expected transport
+  loss, as WinUSB's errors do. Verified on an Apple Silicon Mac.
+- **Census** (`usb-bridge-census.ts`). A HID device is matched to its USB
+  device by port: on macOS through the IOHIDDevice `LocationID` from `ioreg`,
+  and on Linux through the hidraw sysfs path. A bridge's identity is
+  `usb-port:<bus>-<ports>` unless it reports a 16-digit serial.
+- **Capabilities** (`src/shared/platform-capabilities.ts`, not `src/main`). One
+  function serves the main process and the renderer; the preload only exposes
+  `process.platform`, since a sandboxed preload cannot import it. The speaker
+  and haptics tests do not need the helper: the renderer plays them through
+  Web Audio on the bridge's output device.
+- **BOOTSEL drive.** The mount points are listed again on every poll, because
+  the drive only appears once the Pico has rebooted. Flash writes the UF2's
+  bytes, not a file copy, so macOS adds no `._` files to the drive.
+- **Electron shell.** `titleBarStyle: 'hidden'` with the traffic lights placed
+  in the 40 px window bar (`hiddenInset` sits lower). Launch at login uses a
+  LaunchAgent on macOS as well as XDG autostart on Linux (`login-item.ts`):
+  on macOS `setLoginItemSettings` takes no arguments, so it cannot pass
+  `--start-in-tray`.
+  A SIGTERM-initiated quit stalled once `before-quit` deferred it, so the app
+  exits 3 s after its shutdown finishes if it is still running.
+- **Packaging and CI.** `scripts/windows-only.mjs` replaces the planned
+  `build-native.mjs`, and `tools/build-pico-universal-flash-nuke.mjs` replaces
+  the PowerShell builder on every OS. Mac builds are ad-hoc signed
+  (`mac.identity: "-"`).
+- **Still to verify before release:** the Linux packages and app on real
+  hardware (only CI and unit tests cover Linux), persona switching on macOS,
+  and the new translations.
+
 ## Current state
 
 ### Firmware: already OS-neutral
@@ -25,7 +67,7 @@ The bridge enumerates as a standard composite USB device:
 
 The MS OS 2.0 / BOS descriptors only tell Windows to bind WinUSB to the vendor
 interface. macOS and Linux ignore them, and the interface stays free for
-libusb. Speaker, microphone, and gamepad work through each OS's class drivers.
+user-space USB access. Speaker, microphone, and gamepad work through each OS's class drivers.
 
 The Xbox 360 persona (`1209:DB05`, XUSB `0xFF/0x5D/0x01`) depends on the
 Windows XUSB driver and will not appear as a gamepad on macOS. It probably
@@ -56,8 +98,8 @@ won't on Linux either, because `xpad` matches it by vendor list.
 
 ## Design decisions
 
-1. **Use the Node `usb` package (libusb) to reach the bridge on macOS and
-   Linux.** It ships prebuilt N-API binaries for both platforms and adds no
+1. **Use the Node `usb` package (built on `nusb`) to reach the bridge on
+   macOS and Linux.** It ships prebuilt N-API binaries for both platforms and adds no
    second runtime. Windows keeps its existing WinUSB helper, so the Windows
    code paths do not change.
 2. **Ship in two phases.** Phase 1 delivers the core app and hides features
@@ -77,7 +119,7 @@ won't on Linux either, because `xpad` matches it by vendor list.
   - `close` and `status` events.
 
   `WinUsbCompanionTransport` implements it unchanged.
-- **libusb transport.** Add `libusb-companion-transport.ts`:
+- **`usb` package transport.** Add `usb-companion-transport.ts`:
   - **Discovery.** Look for VID/PIDs `054C:0CE6`, `054C:0DF2`, `054C:09CC`,
     `1209:DB05`, and `1209:DB08`. Accept a device only if it also has a vendor
     interface (class `0xFF`, subclass `0x00`) with OUT endpoint `0x07`. This
@@ -96,9 +138,9 @@ won't on Linux either, because `xpad` matches it by vendor list.
     `vid_…&pid_…` keeps `HOST_PERSONA_USB_IDS` / `pathShowsOtherHostPersona`
     working without changes.
 - **Factory.** Add `createCompanionTransport()`, which returns WinUSB on
-  `win32` and libusb everywhere else. `bridge-service.ts` uses the interface
+  `win32` and the `usb` package everywhere else. `bridge-service.ts` uses the interface
   type and the factory.
-- **Bridge census.** Add `libusb-bridge-census.ts`, which builds the same
+- **Bridge census.** Add `usb-bridge-census.ts`, which builds the same
   `BridgeCensus` shape (`parseBridgeCensus` in `audio-helper.ts`) from
   `usb.getDeviceList()` and `node-hid`. `bridge-census-client.ts` picks the
   implementation by platform.
@@ -109,7 +151,7 @@ won't on Linux either, because `xpad` matches it by vendor list.
   `SUBSYSTEM=="usb"` matches for the IDs above and `TAG+="uaccess"`.
   - The `.deb` installs the rule.
   - The README documents a one-line install for the AppImage.
-  - When opening fails with `LIBUSB_ERROR_ACCESS`, show a clear "install the
+  - When opening fails with a permission error, show a clear "install the
     udev rule" message.
 - **macOS spike first.** Before building anything else, confirm three things
   while macOS's HID and audio drivers hold interfaces 0–4:
@@ -255,7 +297,7 @@ injected `driveRoots`.
 ## Verification
 
 1. **Unit tests** (`npm run test:companion` on all three CI runners):
-   - the libusb transport against a mocked `usb` module: exact
+   - the `usb` package transport against a mocked `usb` module: exact
      bmRequestType, bRequest, wValue, and wIndex values; 64-byte lengths;
      the bridge is chosen over a real DualSense with the same VID/PID;
    - the census shape;
