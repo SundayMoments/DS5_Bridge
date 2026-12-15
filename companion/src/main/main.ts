@@ -7,6 +7,8 @@ import { BootloaderAuthorizationStore } from './bootloader-authorization-store';
 import { wakeOnLanResult } from '../shared/wake-on-lan-result';
 import type { WakeOnLanConfigurationInput } from '../shared/wake-on-lan-types';
 import { BridgeService } from './bridge-service';
+import { macAppMenuTemplate } from './app-menu';
+import { applyLoginItem } from './login-item';
 import {
   PICO_UNIVERSAL_FLASH_NUKE_FILE,
   PICO_UNIVERSAL_FLASH_NUKE_SHA256_FILE,
@@ -53,6 +55,11 @@ const WINDOWS_TOAST_ACTIVATOR_CLSID = '{A8B3700D-4BB5-4E22-BF57-0C43B7C2FDF6}';
 const APP_MARK_PNG = path.join('assets', 'controllers', 'ds5-bridge_mark.png');
 const APP_TRAY_ICON_ICO = path.join('assets', 'controllers', 'ds5-bridge_mark.ico');
 const APP_TRAY_ICON_PNG = path.join('assets', 'controllers', 'ds5-bridge_mark.png');
+// A template image: macOS draws it in the menu bar's own colour, light or dark.
+const APP_TRAY_TEMPLATE_PNG = path.join('assets', 'tray', 'ds5-bridge_trayTemplate.png');
+// After shutdown, the app quits; a quit begun by SIGTERM can stall once it has
+// been deferred for that shutdown, so the app exits if it is still here.
+const QUIT_FALLBACK_EXIT_MS = 3000;
 const APP_ICON_ICO = path.join('assets', 'controllers', 'ds5-bridge_app-icon-tile.ico');
 const PICO_UNIVERSAL_FLASH_NUKE_RELATIVE_PATH = path.join('firmware', PICO_UNIVERSAL_FLASH_NUKE_FILE);
 const PICO_UNIVERSAL_FLASH_NUKE_SHA256_RELATIVE_PATH = path.join('firmware', PICO_UNIVERSAL_FLASH_NUKE_SHA256_FILE);
@@ -121,6 +128,14 @@ function sendToMainWindow(channel: string, ...args: unknown[]): void {
 }
 
 async function createTrayIcon(): Promise<Electron.NativeImage> {
+  if (process.platform === 'darwin') {
+    // createFromPath also loads the @2x file beside it.
+    const template = createImageAsset(APP_TRAY_TEMPLATE_PNG);
+    if (!template.isEmpty()) {
+      template.setTemplateImage(true);
+      return template;
+    }
+  }
   const icon = createImageAsset(APP_TRAY_ICON_ICO);
   if (!icon.isEmpty()) {
     return icon;
@@ -294,7 +309,18 @@ function loginItemArgs(): string[] {
 }
 
 function applyLaunchAtStartup(enabled: boolean): void {
-  if (process.platform !== 'win32' || !WINDOWS_REGISTRATION_ENABLED) {
+  if (!WINDOWS_REGISTRATION_ENABLED) {
+    return;
+  }
+  if (process.platform !== 'win32') {
+    try {
+      applyLoginItem(process.platform, enabled, APP_NAME, { executable: process.execPath, args: loginItemArgs() }, {
+        home: app.getPath('home'),
+        configHome: process.env.XDG_CONFIG_HOME
+      });
+    } catch (error) {
+      console.warn('Failed to update launch at startup setting:', error);
+    }
     return;
   }
 
@@ -347,7 +373,11 @@ function createWindow(uiScalePercent: UiScalePercent): BrowserWindow {
     maxHeight: height,
     show: false,
     title: 'DS5 Bridge',
-    frame: false,
+    // macOS keeps its own window buttons over the content, at the top left,
+    // where the renderer leaves room for them; elsewhere the renderer draws them.
+    ...(process.platform === 'darwin'
+      ? { titleBarStyle: 'hidden' as const, trafficLightPosition: { x: 14, y: 13 } }
+      : { frame: false }),
     resizable: false,
     maximizable: false,
     fullscreenable: false,
@@ -1316,7 +1346,7 @@ app.whenReady().then(async () => {
 
   app.setName(APP_NAME);
   ensureWindowsNotificationShortcut();
-  Menu.setApplicationMenu(null);
+  Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate(macAppMenuTemplate(APP_NAME)) : null);
   const settingsStore = new SettingsStore(app.getPath('userData'));
   appSettingsStore = settingsStore;
   applyLaunchAtStartup(settingsStore.get().launchAtStartupEnabled);
@@ -1363,6 +1393,13 @@ app.on('second-instance', (_event, argv) => {
   }
 });
 
+// The Dock icon opens the window again, as the tray's Open does.
+app.on('activate', () => {
+  if (hasSingleInstanceLock && bridgeService) {
+    showWindowCentered();
+  }
+});
+
 app.on('window-all-closed', () => {
   // Keep the companion alive as a tray app after the popover is closed.
 });
@@ -1381,6 +1418,7 @@ app.on('before-quit', (event) => {
     } finally {
       shutdownComplete = true;
       app.quit();
+      setTimeout(() => app.exit(0), QUIT_FALLBACK_EXIT_MS).unref();
     }
   })();
 });

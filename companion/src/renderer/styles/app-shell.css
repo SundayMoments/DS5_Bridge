@@ -599,3 +599,18 @@
   color: var(--success);
   background: var(--success-bg);
 }
+
+/* macOS shows its own window buttons at the top left (titleBarStyle "hidden"
+   in main.ts), so the custom ones go and the sidebar brand moves past them. */
+:root[data-platform="darwin"] .window-actions,
+:root[data-platform="darwin"] .bridge-tool-divider {
+  display: none;
+}
+
+/* The buttons end 66px from the window edge (14px inset, three 12px buttons,
+   8px gaps); the brand box starts 12px in, inside .hero-card's padding. */
+:root[data-platform="darwin"] .sidebar-brand,
+:root[data-platform="darwin"] .shell .sidebar-brand {
+  padding-left: 64px;
+  padding-right: 0;
+}
