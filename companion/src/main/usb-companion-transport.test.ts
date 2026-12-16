@@ -3,6 +3,7 @@ import { CompanionTransportError } from './companion-transport';
 import {
   UsbCompanionTransport,
   bridgeUsbPath,
+  describeOpenError,
   findBridgeInterfaceNumber,
   type UsbDeviceLike,
   type UsbLike
@@ -188,6 +189,23 @@ describe('UsbCompanionTransport.open', () => {
     expect(transport.path).toBe('usb:vid_054c&pid_0df2:02-1');
     expect(usb.getDevices).toHaveBeenCalledTimes(2);
     transport.close();
+  });
+});
+
+describe('describeOpenError', () => {
+  const path = 'usb:vid_054c&pid_0ce6:02-1';
+
+  it('points to the udev rule when Linux denies access', () => {
+    const error = new Error('open error: permission denied (Permission denied (os error 13))');
+    expect(describeOpenError(error, path, 'linux').message).toContain('Install the DS5 Bridge udev rule');
+    expect(describeOpenError(error, path, 'darwin').message).not.toContain('udev');
+  });
+
+  it('does not blame the udev rule when another program holds the interface', () => {
+    for (const message of ['claimInterface error: interface is busy', 'could not open interface for exclusive access']) {
+      expect(describeOpenError(new Error(message), path, 'linux').message)
+        .toBe(`Cannot open the DS5 Bridge at ${path}: ${message}`);
+    }
   });
 });
 

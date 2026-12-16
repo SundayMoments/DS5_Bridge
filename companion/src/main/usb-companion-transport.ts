@@ -134,9 +134,10 @@ async function usbIo<T>(what: string, transfer: () => Promise<T>): Promise<T> {
   }
 }
 
-function describeOpenError(error: unknown, path: string): Error {
+export function describeOpenError(error: unknown, path: string, platform: NodeJS.Platform = process.platform): Error {
   const message = error instanceof Error ? error.message : String(error);
-  if (process.platform === 'linux' && /permission|access|EACCES|os error 13/i.test(message)) {
+  // nusb reports EACCES and EPERM as "permission denied"; a busy interface is a different problem.
+  if (platform === 'linux' && /permission denied/i.test(message)) {
     return new Error(
       `Cannot open the DS5 Bridge at ${path}: permission denied. Install the DS5 Bridge udev rule, then reconnect the bridge. (${message})`
     );
