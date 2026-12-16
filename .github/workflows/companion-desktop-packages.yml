@@ -125,7 +125,20 @@ jobs:
 
       - name: Build packages
         working-directory: companion
+        env:
+          # electron-builder skips signing on pull requests by default. The
+          # ad-hoc signature needs no secret, and macOS calls an app without it damaged.
+          CSC_FOR_PULL_REQUEST: 'true'
         run: npm run ${{ matrix.script }}
+
+      - name: Check the macOS app signatures
+        if: runner.os == 'macOS'
+        working-directory: companion/artifacts/installer
+        shell: bash
+        run: |
+          for app in "mac/DS5 Bridge.app" "mac-arm64/DS5 Bridge.app"; do
+            codesign --verify --deep --strict --verbose=2 "$app"
+          done
 
       - name: Collect packages
         id: collect
