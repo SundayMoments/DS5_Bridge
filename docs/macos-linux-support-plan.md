@@ -7,9 +7,9 @@ Run the DS5 Bridge companion app on macOS (Apple Silicon and Intel) and Linux
 
 ## Status
 
-Phase 1 is done on the `feat/macos-linux-support` branch. The sections after
-this one are the plan as first written, kept as the design record; this list
-says what was built and where it departs from that plan.
+Phase 1 is done. The sections after this one are the plan as first written,
+kept as the design record; this list says what was built and where it departs
+from that plan.
 
 - **Transport** (`usb-companion-transport.ts`, `open-companion-transport.ts`).
   The `usb` package from version 3 is built on the Rust `nusb` library, not
@@ -43,9 +43,11 @@ says what was built and where it departs from that plan.
   `build-native.mjs`, and `tools/build-pico-universal-flash-nuke.mjs` replaces
   the PowerShell builder on every OS. Mac builds are ad-hoc signed
   (`mac.identity: "-"`).
-- **Still to verify before release:** the Linux packages and app on real
-  hardware (only CI and unit tests cover Linux), persona switching on macOS,
-  and the new translations.
+- **Verified on an Apple Silicon Mac with a bridge:** status, lighting,
+  switching between the DualSense, Edge and DualShock 4 personas, Mount and
+  Flash, and the packaged app from CI.
+- **Still to verify:** the Linux app and packages on real hardware (only CI and
+  unit tests cover Linux), an Intel Mac, and the new translations.
 
 ## Current state
 
