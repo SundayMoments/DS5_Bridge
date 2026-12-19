@@ -271,6 +271,17 @@ jobs:
           $assets = Get-ChildItem artifacts -File | ForEach-Object { $_.FullName }
           gh release upload $env:RELEASE_TAG @assets --clobber
 
+  companion-desktop:
+    name: Build and upload macOS and Linux companion
+    uses: ./.github/workflows/companion-desktop-packages.yml
+    permissions:
+      contents: write
+    with:
+      # The env context is not available here, so these repeat RELEASE_TAG and RELEASE_BUILD_VERSION.
+      ref: ${{ github.event.release.tag_name || inputs.tag_name }}
+      release_tag: ${{ github.event.release.tag_name || inputs.tag_name }}
+      build_version: ${{ inputs.build_version || (github.event.release.prerelease && github.event.release.tag_name) || '' }}
+
   metadata:
     name: Upload release metadata
     runs-on: ubuntu-latest

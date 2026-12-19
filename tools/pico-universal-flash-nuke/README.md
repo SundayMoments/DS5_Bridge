@@ -10,10 +10,13 @@ The generated artifact used by the companion app is:
 companion/firmware/pico-universal-flash-nuke.uf2
 ```
 
-Build it from the repository root with:
+Build it on Windows, macOS or Linux from the repository root with:
 
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File tools\build-pico-universal-flash-nuke.ps1
+```sh
+node tools/build-pico-universal-flash-nuke.mjs
 ```
+
+or from `companion` with `npm run build:firmware-tools`. It needs CMake, Ninja,
+the Arm GNU toolchain and `PICO_SDK_PATH`, as the firmware build does.
 
 The fork is included under the BSD-3-Clause license in `LICENSE`.

@@ -3,7 +3,7 @@ import { IconHeadphones as Headphones, IconVolume as Volume2 } from '@tabler/ico
 import type { BridgeSnapshot } from '@shared/types';
 import type { AppRuntime } from '../../composition/app-runtime';
 import { useDocumentVisible } from '../../common/use-document-visible';
-import { delay, findBridgeAudioOutputId, playMicLiveListen, stopMicLiveListen } from './audio-playback';
+import { delay, findBridgeAudioOutputId, playMicLiveListen, playSpeakerToneFile, stopMicLiveListen } from './audio-playback';
 import {
   BRIDGE_AUDIO_ENDPOINT_UNAVAILABLE,
   BRIDGE_MIC_ENDPOINT_UNAVAILABLE,
@@ -15,6 +15,7 @@ import {
   snapMicVolume,
   snapSpeakerVolume
 } from './model';
+import { platformCapabilities } from '../../common/platform-capabilities';
 
 export interface ControllerAudioControllerInput {
   /** Speaker and mic tests wait for a light bar change to land. */
@@ -319,7 +320,14 @@ export function useControllerAudioController(runtime: AppRuntime, { lightbarComm
         if (volumeChanged) {
           await delay(TEST_SPEAKER_VOLUME_SETTLE_MS);
         }
-        const next = await window.bridge.testSpeaker();
+        let next: BridgeSnapshot;
+        if (platformCapabilities().windowsAudioHelper) {
+          next = await window.bridge.testSpeaker();
+        } else {
+          const volumePercent = (await window.bridge.getStatus()).settings.speakerVolumePercent;
+          await playSpeakerToneFile(volumePercent);
+          next = await window.bridge.getStatus();
+        }
         setSnapshot(next);
         setSpeakerVolumeValue(snapSpeakerVolume(next.settings.speakerVolumePercent));
         setSpeakerOutputAvailable(true);

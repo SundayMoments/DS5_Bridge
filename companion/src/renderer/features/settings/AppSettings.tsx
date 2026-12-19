@@ -18,7 +18,7 @@ export function GeneralSettings({ model, actions, matchingSettingIds }: Settings
     <SearchableSetting id="launch-startup" matchingSettingIds={matchingSettingIds}>
       <ToggleRow
         label="Launch at Startup"
-        description="Start in the tray when Windows starts"
+        description="Start in the tray when you sign in"
         checked={settings.launchAtStartupEnabled}
         disabled={model.busy}
         onToggle={actions.toggleLaunchAtStartup}

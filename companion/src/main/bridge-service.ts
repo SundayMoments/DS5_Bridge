@@ -77,6 +77,7 @@ import type {
 } from '../shared/protocol';
 import type {
   BootloaderConfirmationPresentation,
+  PlatformCapabilities,
   BridgeDiagnostics,
   BridgeSnapshot,
   CompanionSettings,
@@ -105,7 +106,7 @@ import {
   type SystemAudioHapticsConfig
 } from './audio-helper';
 import type { BootloaderAuthorizationStorePort } from './bootloader-authorization-store';
-import { BridgeCensusClient, type BridgeCensusPort } from './bridge-census-client';
+import { createBridgeCensusSource, type BridgeCensusPort } from './bridge-census-client';
 import { claimBridgeContainer, isBridgeOnlyPath, projectBridgeDevices, uniqueIdForCensusRow } from './bridge-order';
 import { CompanionDebugConfig } from './debug-config';
 import { PicoBootloaderAuthorizationCoordinator } from './pico-bootloader-authorization-coordinator';
@@ -117,10 +118,12 @@ import {
   normalizeUiTextScalePercent,
   normalizeUiThemePreset
 } from './settings-store';
-import { WinUsbCompanionTransport } from './winusb-companion-transport';
+import { CompanionTransportError, type CompanionTransport } from './companion-transport';
+import { openCompanionTransport } from './open-companion-transport';
 import { WakeOnLanService, wakeOnLanAckError, type WakeOnLanBridgeSession } from './wake-on-lan-service';
 import { WindowsWakeOnLanTargets, type WakeOnLanTargetsPort } from './wake-on-lan-targets';
-import { WakeOnLanReadinessService } from './wake-on-lan-readiness';
+import { WakeOnLanReadinessService, unknownWakeOnLanReadiness } from './wake-on-lan-readiness';
+import { platformCapabilitiesFor } from '../shared/platform-capabilities';
 import { KeyboardInputHelper, type KeyboardInputPort } from './keyboard-input-helper';
 import type {
   WakeOnLanConfigurationInput,
@@ -367,6 +370,9 @@ function firmwareUpdateAvailable(
 }
 
 function isBridgeTransportError(error: unknown): boolean {
+  if (error instanceof CompanionTransportError) {
+    return true;
+  }
   const message = error instanceof Error ? error.message : String(error);
   return /WinUSB bridge (?:GET_REPORT|SET_REPORT|sendFeatureReport|getFeatureReport) failed/i.test(message)
     || /WinUSB bridge helper request timed out/i.test(message)
@@ -1273,8 +1279,8 @@ async function runElevatedWindowsDeviceCleanup(scriptPath: string, logPath: stri
 }
 
 export class BridgeService extends EventEmitter {
-  private device: WinUsbCompanionTransport | null = null;
-  private readonly bridgeCensusSource: BridgeCensusPort = new BridgeCensusClient();
+  private device: CompanionTransport | null = null;
+  private readonly bridgeCensusSource: BridgeCensusPort = createBridgeCensusSource(() => this.hidDiscovery.listDevices());
   private bridgeCensus: BridgeCensus | null = null;
   private lastBridgeCensusAt = 0;
   /** Set when the transport opens; the first status read then checks the census lists its path. */
@@ -1380,13 +1386,17 @@ export class BridgeService extends EventEmitter {
   private readonly wakeOnLan: WakeOnLanService;
   private readonly wakeOnLanReadiness = new WakeOnLanReadinessService();
   private readonly keyboardInput: KeyboardInputPort = new KeyboardInputHelper();
+  /** Features that need the Windows helper or a Windows API are skipped where this says so. */
+  private readonly capabilities: PlatformCapabilities;
 
   constructor(
     private readonly settingsStore: SettingsStore,
     private readonly bootloaderAuthorizationStore?: BootloaderAuthorizationStorePort,
-    wakeOnLanTargets: WakeOnLanTargetsPort = new WindowsWakeOnLanTargets()
+    wakeOnLanTargets: WakeOnLanTargetsPort = new WindowsWakeOnLanTargets(),
+    platform: string = process.platform
   ) {
     super();
+    this.capabilities = platformCapabilitiesFor(platform);
     this.wakeOnLan = new WakeOnLanService({
       session: () => this.wakeOnLanSession(),
       read: () => this.readWakeOnLanStatus(),
@@ -1633,7 +1643,7 @@ export class BridgeService extends EventEmitter {
   }
 
   async listAudioHapticsSessions(): Promise<AudioHapticsSession[]> {
-    if (!this.controllerAudioReady()) {
+    if (!this.capabilities.systemAudioHaptics || !this.controllerAudioReady()) {
       await this.stopAudioHapticsSessionPolling();
       return [];
     }
@@ -1679,11 +1689,11 @@ export class BridgeService extends EventEmitter {
   }
 
   async repairWindowsDeviceCache(): Promise<WindowsDeviceCleanupResult> {
+    if (!this.capabilities.deviceRepair) {
+      throw new Error('Windows device repair is only available on Windows.');
+    }
     if (this.snapshot.status?.controllerConnected) {
       throw new Error('Disconnect the controller from the bridge before running emergency device repair.');
-    }
-    if (process.platform !== 'win32') {
-      throw new Error('Windows device repair is only available on Windows.');
     }
 
     const scriptPath = resolveWindowsDeviceCleanupScriptPath();
@@ -1862,6 +1872,9 @@ export class BridgeService extends EventEmitter {
   }
 
   private async defaultRenderIsBridgeEndpoint(): Promise<boolean> {
+    if (!this.capabilities.defaultOutputSwitch) {
+      return false;
+    }
     const refresh = this.getDefaultRenderEndpointStatus()
       .then((status) => {
         this.lastDefaultRenderEndpointStatus = status;
@@ -2371,7 +2384,7 @@ export class BridgeService extends EventEmitter {
   }
 
   private systemAudioHapticsSupported(): boolean {
-    return this.audioReactiveHapticsSupported();
+    return this.capabilities.systemAudioHaptics && this.audioReactiveHapticsSupported();
   }
 
   private systemAudioHapticsDesired(settings: CompanionSettings): boolean {
@@ -2915,6 +2928,10 @@ export class BridgeService extends EventEmitter {
 
   /** Types through the resident keyboard helper; a key press that could not be sent is logged, never thrown. */
   private async typeChordKeys(functionId: string, codes: number[]): Promise<void> {
+    if (!this.capabilities.keyboardChords) {
+      this.appendAudioDebugLines([`[Chords] function id=${functionId} not sent: keyboard and media chords are Windows-only for now`]);
+      return;
+    }
     try {
       await this.keyboardInput.tap(codes);
     } catch (error) {
@@ -3330,11 +3347,17 @@ export class BridgeService extends EventEmitter {
   }
 
   getWakeOnLanTargets(refresh = false): Promise<WakeOnLanTarget[]> {
+    if (!this.capabilities.wakeOnLanSetup) {
+      return Promise.resolve([]);
+    }
     return this.wakeOnLan.listTargets(refresh);
   }
 
   /** Read-only Windows checks for the adapter being set up; never needs the bridge. */
   getWakeOnLanReadiness(targetMac: unknown, refresh = false): Promise<WakeOnLanReadiness> {
+    if (!this.capabilities.wakeOnLanSetup) {
+      return Promise.resolve(unknownWakeOnLanReadiness());
+    }
     return this.wakeOnLanReadiness.get(targetMac, refresh);
   }
 
@@ -3528,6 +3551,9 @@ export class BridgeService extends EventEmitter {
 
   async setHostPersonaMode(mode: HostPersonaMode): Promise<BridgeSnapshot> {
     const normalizedMode = normalizeHostPersonaMode(mode);
+    if (normalizedMode === 'xbox' && !this.capabilities.xboxPersona) {
+      throw new Error('The Xbox persona needs the Windows Xbox 360 controller driver, so it is available on Windows only for now.');
+    }
     const previousMode = this.snapshot.status?.hostPersonaMode ?? this.snapshot.settings.hostPersonaMode;
     const shouldRestoreDefaultRender = previousMode !== normalizedMode
       ? await this.defaultRenderIsBridgeEndpoint()
@@ -4103,6 +4129,7 @@ export class BridgeService extends EventEmitter {
       const settings = this.settingsStore.get();
       if (
         !MIC_KEEPALIVE_ENABLED
+        || !this.capabilities.micKeepalive
         || !controllerConnected
         || !settings.duplexMicEnabled
         || settings.micMuted
@@ -4364,7 +4391,7 @@ export class BridgeService extends EventEmitter {
         if (devicePath === null) {
           return null;
         }
-        this.device = await WinUsbCompanionTransport.open({
+        this.device = await openCompanionTransport({
           retryTimeoutMs: transitionActive ? HOST_PERSONA_TRANSITION_OPEN_RETRY_MS : 0,
           devicePath
         });
@@ -4404,7 +4431,7 @@ export class BridgeService extends EventEmitter {
     return null;
   }
 
-  private async handleCompanionTransportClose(closedDevice: WinUsbCompanionTransport): Promise<void> {
+  private async handleCompanionTransportClose(closedDevice: CompanionTransport): Promise<void> {
     if (this.device !== closedDevice) {
       return;
     }

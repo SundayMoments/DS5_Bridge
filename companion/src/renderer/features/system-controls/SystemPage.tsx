@@ -28,6 +28,7 @@ import {
 import { SystemProfileSummary } from './SystemProfileSummary';
 import { UptimeValue } from './UptimeValue';
 import type { SystemController } from './use-system-controller';
+import { platformCapabilities } from '../../common/platform-capabilities';
 
 export interface SystemPageProps {
   readonly active: boolean;
@@ -114,16 +115,18 @@ export function SystemPage({
             <p>Configure bridge behavior and defaults.</p>
           </div>
           <div className="profile-controls">
-            <button
-              className="heading-icon-action emergency-repair-button"
-              type="button"
-              title="Emergency device repair"
-              aria-label="Emergency device repair"
-              disabled={pendingAction !== null}
-              onClick={openDeviceCleanupConfirm}
-            >
-              <IconTool size={20} />
-            </button>
+            {platformCapabilities().deviceRepair ? (
+              <button
+                className="heading-icon-action emergency-repair-button"
+                type="button"
+                title="Emergency device repair"
+                aria-label="Emergency device repair"
+                disabled={pendingAction !== null}
+                onClick={openDeviceCleanupConfirm}
+              >
+                <IconTool size={20} />
+              </button>
+            ) : null}
             <CustomSelect
               value={selectedControllerProfileId}
               disabled={!connected || pendingAction !== null}

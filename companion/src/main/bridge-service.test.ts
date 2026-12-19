@@ -77,10 +77,8 @@ vi.mock('node-hid', () => ({
   }
 }));
 
-vi.mock('./winusb-companion-transport', () => ({
-  WinUsbCompanionTransport: {
-    open: winUsbTransportMock.open
-  }
+vi.mock('./open-companion-transport', () => ({
+  openCompanionTransport: winUsbTransportMock.open
 }));
 
 vi.mock('./audio-helper', async (importOriginal) => {
@@ -98,7 +96,7 @@ vi.mock('./audio-helper', async (importOriginal) => {
 // each census is the mocked list.
 const censusClientMock = vi.hoisted(() => ({ resident: true }));
 vi.mock('./bridge-census-client', () => ({
-  BridgeCensusClient: class {
+  createBridgeCensusSource: () => new (class {
     list() {
       return audioHelperMock.listBridges();
     }
@@ -108,10 +106,11 @@ vi.mock('./bridge-census-client', () => ({
     }
 
     stop() {}
-  }
+  })()
 }));
 
 import { BridgeService } from './bridge-service';
+import { CompanionTransportError } from './companion-transport';
 import { SettingsStore } from './settings-store';
 
 type StatusOverrides = {
@@ -569,14 +568,20 @@ function firmwareLogReport(bytes: number[], options: {
   return report;
 }
 
-function createService(initialSettings?: Parameters<SettingsStore['update']>[0]): { service: BridgeService; tempDir: string } {
+// These tests describe the Windows companion unless a test names another platform.
+const TEST_PLATFORM = 'win32';
+
+function createService(
+  initialSettings?: Parameters<SettingsStore['update']>[0],
+  platform: string = TEST_PLATFORM
+): { service: BridgeService; tempDir: string } {
   const tempDir = mkdtempSync(path.join(tmpdir(), 'ds5-bridge-companion-'));
   const settingsStore = new SettingsStore(tempDir);
   if (initialSettings) {
     settingsStore.update(initialSettings);
   }
   return {
-    service: new BridgeService(settingsStore),
+    service: new BridgeService(settingsStore, undefined, undefined, platform),
     tempDir
   };
 }
@@ -2797,6 +2802,99 @@ describe('BridgeService', () => {
     expect(snapshot.settings.pollingRateMode).toBe('500');
   });
 
+  describe('on macOS and Linux, without the Windows helper', () => {
+    function macServiceFixture(initialSettings?: Parameters<SettingsStore['update']>[0]): BridgeService {
+      const fixture = createService(initialSettings, 'darwin');
+      tempDirs.push(fixture.tempDir);
+      services.push(fixture.service);
+      return fixture.service;
+    }
+
+    function connectBridge(status: Parameters<typeof statusReport>[0]): MockHidDevice {
+      const device = new MockHidDevice();
+      device.settingsRevision = 4;
+      device.status = statusReport({ settingsRevision: 4, ...status });
+      hidMock.state.devicesList = [companionDeviceInfo()];
+      hidMock.state.openDevices.set('companion-path', device);
+      return device;
+    }
+
+    it('never starts audio haptics or lists app sessions', async () => {
+      const service = macServiceFixture({ audioReactiveHapticsEnabled: true });
+      connectBridge({ controllerConnected: true, hostPersonaMode: 'dualsense', uptimeSeconds: 30 });
+      const start = vi.fn(async () => undefined);
+      const listSessions = vi.fn(async () => []);
+      const internals = service as unknown as {
+        systemAudioHapticsEngine: { start: typeof start; stop(): Promise<void>; isActive(): boolean };
+        audioHapticsSessionMonitor: { listSessions: typeof listSessions; stop(): Promise<void> };
+      };
+      internals.systemAudioHapticsEngine = { start, stop: async () => undefined, isActive: () => false };
+      internals.audioHapticsSessionMonitor = { listSessions, stop: async () => undefined };
+
+      await poll(service);
+      await flushReapply();
+
+      expect(start).not.toHaveBeenCalled();
+      expect(await service.listAudioHapticsSessions()).toEqual([]);
+      expect(listSessions).not.toHaveBeenCalled();
+    });
+
+    it('refuses the Xbox persona without sending a command', async () => {
+      const service = macServiceFixture();
+      const device = connectBridge({ controllerConnected: false, supportedHostPersonaModesMask: 0x07 });
+      await poll(service);
+      device.sentReports = [];
+
+      await expect(service.setHostPersonaMode('xbox')).rejects.toThrow('available on Windows only');
+
+      expect(device.sentReports.filter((report) => report[7] === COMMAND_ID.SET_HOST_PERSONA)).toEqual([]);
+      expect(service.getSnapshot().settings.hostPersonaMode).toBe('dualsense');
+    });
+
+    it('switches the other personas without asking Windows for the default output', async () => {
+      const service = macServiceFixture();
+      const device = connectBridge({ controllerConnected: false, supportedHostPersonaModesMask: 0x07 });
+      const getDefaultRenderEndpointStatus = vi.fn();
+      (service as unknown as { getDefaultRenderEndpointStatus: typeof getDefaultRenderEndpointStatus })
+        .getDefaultRenderEndpointStatus = getDefaultRenderEndpointStatus;
+      await poll(service);
+
+      const snapshot = await service.setHostPersonaMode('ds4');
+
+      expect(device.sentReports.at(-1)?.[7]).toBe(COMMAND_ID.SET_HOST_PERSONA);
+      expect(snapshot.settings.hostPersonaMode).toBe('ds4');
+      expect(getDefaultRenderEndpointStatus).not.toHaveBeenCalled();
+    });
+
+    it('skips keyboard chords instead of starting the keyboard helper', async () => {
+      const service = macServiceFixture();
+      const device = connectBridge({ controllerConnected: true });
+      const tap = vi.fn(async () => undefined);
+      (service as unknown as { keyboardInput: { tap: typeof tap; stop(): void } }).keyboardInput = { tap, stop: () => undefined };
+      await poll(service);
+      await flushReapply();
+      await service.setChordConfiguration([{
+        id: 'copy', name: 'Copy', type: 'keyboard', keys: ['Ctrl', 'C']
+      }], [{
+        id: 'ps-cross', kind: 'chord', starter: 'ps', button: 'cross', functionId: 'copy'
+      }]);
+
+      device.queueShortcutEvent(CHORD_FUNCTION_EVENT_BASE);
+      await pollShortcut(service);
+      await flushShortcutActions(service);
+
+      expect(tap).not.toHaveBeenCalled();
+    });
+
+    it('offers no Wake-on-LAN adapters or readiness and refuses device repair', async () => {
+      const service = macServiceFixture();
+
+      expect(await service.getWakeOnLanTargets(true)).toEqual([]);
+      expect((await service.getWakeOnLanReadiness('00:11:22:33:44:55', true)).available).toBe(false);
+      await expect(service.repairWindowsDeviceCache()).rejects.toThrow('only available on Windows');
+    });
+  });
+
   it('sends and stores host persona settings', async () => {
     const service = serviceFixture();
     const device = new MockHidDevice();
@@ -3926,6 +4024,37 @@ describe('BridgeService', () => {
     expect(service.getSnapshot().diagnostics.lastAck?.resultCode).toBe(ACK_RESULT.OK);
   });
 
+  it('tolerates the bridge leaving while its bootloader ACK is read on macOS and Linux', async () => {
+    const service = serviceFixture();
+    const device = new MockHidDevice();
+    hidMock.state.devicesList = [companionDeviceInfo()];
+    hidMock.state.openDevices.set('companion-path', device);
+
+    await poll(service);
+
+    // What the usb package reports on macOS when the bridge reboots mid-request.
+    device.ackReadErrorOnce = new CompanionTransportError(
+      'DS5 Bridge USB read failed: controlTransferIn error: unknown (error 0xe00002ed)'
+    );
+    await service.mountPicoBootloader();
+
+    expect(device.sentReports.at(-1)?.[7]).toBe(COMMAND_ID.ENTER_BOOTLOADER);
+    expect(device.closeCount).toBe(1);
+    expect(service.getSnapshot().diagnostics.lastAck?.resultCode).toBe(ACK_RESULT.OK);
+  });
+
+  it('still fails a bootloader command the bridge refuses outside the USB layer', async () => {
+    const service = serviceFixture();
+    const device = new MockHidDevice();
+    hidMock.state.devicesList = [companionDeviceInfo()];
+    hidMock.state.openDevices.set('companion-path', device);
+
+    await poll(service);
+
+    device.ackReadErrorOnce = new Error('DS5 Bridge rejected the request for report 0x3.');
+    await expect(service.mountPicoBootloader()).rejects.toThrow('DS5 Bridge rejected the request for report 0x3.');
+  });
+
   it('sends Pico bootloader command using an older incompatible firmware protocol minor', async () => {
     const service = serviceFixture();
     const device = new MockHidDevice();
@@ -4281,7 +4410,7 @@ describe('BridgeService', () => {
     expect(presetSnapshot.settings.hapticsEnabled).toBe(true);
     expect(presetSnapshot.settings.speakerEnabled).toBe(true);
 
-    const restartedService = new BridgeService(new SettingsStore(fixture.tempDir));
+    const restartedService = new BridgeService(new SettingsStore(fixture.tempDir), undefined, undefined, TEST_PLATFORM);
     const customSnapshot = await restartedService.applyPreset('custom');
     expect(customSnapshot.settings.selectedPresetId).toBe('custom');
     expect(customSnapshot.settings.hapticsEnabled).toBe(false);
@@ -4302,7 +4431,7 @@ describe('BridgeService', () => {
       hapticsEnabled: false
     }), 'utf8');
 
-    const restartedService = new BridgeService(new SettingsStore(fixture.tempDir));
+    const restartedService = new BridgeService(new SettingsStore(fixture.tempDir), undefined, undefined, TEST_PLATFORM);
     expect(restartedService.getSnapshot().settings.selectedPresetId).toBe('balanced');
   });
 
@@ -4323,7 +4452,7 @@ describe('BridgeService', () => {
       }]
     }), 'utf8');
 
-    const restartedService = new BridgeService(new SettingsStore(fixture.tempDir));
+    const restartedService = new BridgeService(new SettingsStore(fixture.tempDir), undefined, undefined, TEST_PLATFORM);
     const profiles = restartedService.getSnapshot().settings.controllerProfiles;
     expect(profiles.find((profile) => profile.id === DEFAULT_CONTROLLER_PROFILE_ID)?.name).toBe('Default');
     expect(profiles.find((profile) => profile.id === 'profile-personalized')?.name).toBe('Personalized');
@@ -4393,7 +4522,7 @@ describe('BridgeService', () => {
     expect(restoredSnapshot.settings.buttonRemappingDraft.cross).toBe('cross');
     expect(restoredSnapshot.settings.selectedButtonRemappingProfileId).toBe('default');
 
-    const restartedService = new BridgeService(new SettingsStore(fixture.tempDir));
+    const restartedService = new BridgeService(new SettingsStore(fixture.tempDir), undefined, undefined, TEST_PLATFORM);
     const restartedProfile = restartedService.getSnapshot().settings.buttonRemappingProfiles.find((profile) => (
       profile.name === 'Fighting Game'
     ));

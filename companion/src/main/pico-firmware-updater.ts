@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import { createHash } from 'node:crypto';
+import os from 'node:os';
 import path from 'node:path';
 import type { PicoFirmwareActionResult } from '../shared/types';
 import { PICO_UNIVERSAL_FLASH_NUKE_SHA256 } from './pico-universal-flash-nuke-hash';
@@ -17,6 +18,7 @@ export interface PicoBootloaderDrive {
 
 export interface PicoFirmwareUpdateOptions {
   enterBootloader: () => Promise<void>;
+  /** Places to look for the drive; by default the platform's mount points, listed afresh on every look. */
   driveRoots?: string[];
   nukeUf2Path?: string;
   nukeUf2Sha256Path?: string;
@@ -26,8 +28,58 @@ function windowsDriveRoots(): string[] {
   return Array.from({ length: 26 }, (_, index) => `${String.fromCharCode(65 + index)}:\\`);
 }
 
-function defaultDriveRoots(): string[] {
-  return process.platform === 'win32' ? windowsDriveRoots() : [];
+export type DriveRootListing = {
+  platform?: NodeJS.Platform;
+  username?: string;
+  readDirectory?: (directory: string) => Promise<string[]>;
+};
+
+/** Where removable drives mount: each folder under these is a candidate drive. */
+export function removableMountBases(platform: NodeJS.Platform, username: string): string[] {
+  if (platform === 'darwin') return ['/Volumes'];
+  if (platform === 'linux') {
+    // udisks mounts under /run/media/<user> (Fedora, Arch) or /media/<user>
+    // (Debian, Ubuntu); a manual or older mount may sit straight under /media or /mnt.
+    return username
+      ? [`/run/media/${username}`, `/media/${username}`, '/media', '/mnt']
+      : ['/media', '/mnt'];
+  }
+  return [];
+}
+
+/**
+ * Lists the places a Pico UF2 drive could be mounted right now. On macOS and
+ * Linux the drive only appears once the Pico has rebooted into its
+ * bootloader, so this is listed again each time the drive is looked for.
+ */
+export async function listDefaultDriveRoots(listing: DriveRootListing = {}): Promise<string[]> {
+  const platform = listing.platform ?? process.platform;
+  if (platform === 'win32') {
+    return windowsDriveRoots();
+  }
+  const readDirectory = listing.readDirectory ?? ((directory: string) => fs.readdir(directory));
+  const username = listing.username ?? safeUsername();
+  const roots: string[] = [];
+  for (const base of removableMountBases(platform, username)) {
+    let entries: string[];
+    try {
+      entries = await readDirectory(base);
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      if (!entry.startsWith('.')) roots.push(path.posix.join(base, entry));
+    }
+  }
+  return roots;
+}
+
+function safeUsername(): string {
+  try {
+    return os.userInfo().username;
+  } catch {
+    return process.env.USER ?? '';
+  }
 }
 
 function normalizeDriveRoot(root: string): string {
@@ -47,8 +99,8 @@ async function readPicoBootloaderInfo(root: string): Promise<string | null> {
   }
 }
 
-export async function findPicoBootloaderDrive(driveRoots = defaultDriveRoots()): Promise<PicoBootloaderDrive | null> {
-  for (const root of driveRoots) {
+export async function findPicoBootloaderDrive(driveRoots?: string[]): Promise<PicoBootloaderDrive | null> {
+  for (const root of driveRoots ?? await listDefaultDriveRoots()) {
     const info = await readPicoBootloaderInfo(root);
     if (info) {
       return { root: normalizeDriveRoot(root), info };
@@ -64,7 +116,7 @@ async function wait(ms: number): Promise<void> {
 }
 
 export async function waitForPicoBootloaderDrive(
-  driveRoots = defaultDriveRoots(),
+  driveRoots?: string[],
   timeoutMs = PICO_BOOTLOADER_WAIT_MS
 ): Promise<PicoBootloaderDrive | null> {
   const deadline = Date.now() + timeoutMs;
@@ -102,11 +154,10 @@ async function assertUf2File(sourcePath: string): Promise<void> {
   }
 }
 
+// Writes the bytes rather than copying the file: a macOS copy can carry
+// extended attributes, which a FAT drive stores as extra "._" files.
 async function copyUf2ToDrive(sourcePath: string, drive: PicoBootloaderDrive): Promise<string> {
-  await assertUf2File(sourcePath);
-  const targetPath = path.join(drive.root, path.basename(sourcePath));
-  await fs.copyFile(sourcePath, targetPath);
-  return targetPath;
+  return copyUf2BytesToDrive(sourcePath, await readUf2File(sourcePath), drive);
 }
 
 async function readUf2File(sourcePath: string): Promise<Buffer> {
@@ -143,7 +194,7 @@ function embeddedNukeSha256(): string {
 
 async function verifyNukeUf2Sha256(sourcePath: string, sha256Path?: string): Promise<Buffer> {
   if (!sha256Path) {
-    throw new Error('Pico flash nuke SHA-256 manifest is missing. Run tools\\build-pico-universal-flash-nuke.ps1 from the repository root.');
+    throw new Error('Pico flash nuke SHA-256 manifest is missing. Run npm run build:firmware-tools in companion.');
   }
 
   const expected = embeddedNukeSha256();
@@ -206,7 +257,7 @@ export async function nukePicoFlash(
   options: PicoFirmwareUpdateOptions
 ): Promise<PicoFirmwareActionResult> {
   if (!options.nukeUf2Path) {
-    throw new Error('Pico flash nuke UF2 is missing. Run tools\\build-pico-universal-flash-nuke.ps1 from the repository root.');
+    throw new Error('Pico flash nuke UF2 is missing. Run npm run build:firmware-tools in companion.');
   }
   const sourcePath = options.nukeUf2Path;
   const verifiedBytes = await verifyNukeUf2Sha256(sourcePath, options.nukeUf2Sha256Path);

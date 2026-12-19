@@ -994,3 +994,10 @@
 .chords-empty svg {
   color: var(--accent);
 }
+
+/* A keyboard or media chord kept from Windows, which this platform cannot type. */
+.chords-unavailable-note {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-subtitle);
+}

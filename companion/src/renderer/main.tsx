@@ -16,6 +16,8 @@ import { applyStoredUiTextScalePercent } from './ui-text-scale-preferences';
 // RendererLocalization likewise mounts in the cached language.
 applyStoredUiThemePreset();
 applyStoredUiTextScalePercent();
+// macOS draws its own window buttons; app-shell.css makes room for them.
+document.documentElement.dataset.platform = window.bridge.platform;
 
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

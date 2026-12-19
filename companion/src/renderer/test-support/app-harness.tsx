@@ -158,7 +158,10 @@ const SNAPSHOT_GETTERS = new Set(['getStatus']);
  * Installs window.bridge. Every method resolves with the current snapshot
  * unless a test replaces its implementation with fn(name).mockImplementation.
  */
-export function installBridgeMock(initial: BridgeSnapshot = fixtureSnapshot()): BridgeMock {
+export function installBridgeMock(
+  initial: BridgeSnapshot = fixtureSnapshot(),
+  options: { platform?: NodeJS.Platform } = {}
+): BridgeMock {
   let current = initial;
   const listeners = new Set<(snapshot: BridgeSnapshot) => void>();
   const fns = new Map<string, Mock>();
@@ -184,7 +187,10 @@ export function installBridgeMock(initial: BridgeSnapshot = fixtureSnapshot()): 
   }
   for (const name of SNAPSHOT_GETTERS) fn(name);
   window.bridge = new Proxy({}, {
-    get: (_target, property) => (typeof property === 'string' ? fn(property) : undefined)
+    get: (_target, property) => {
+      if (property === 'platform') return options.platform ?? 'win32';
+      return typeof property === 'string' ? fn(property) : undefined;
+    }
   }) as typeof window.bridge;
   return {
     fn,

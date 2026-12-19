@@ -2,7 +2,8 @@ import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { describe, expect, it, vi } from 'vitest';
 import type { BridgeCensus } from './audio-helper';
-import { BRIDGE_CENSUS_HELPER_RETRY_DELAYS_MS, BridgeCensusClient } from './bridge-census-client';
+import { BRIDGE_CENSUS_HELPER_RETRY_DELAYS_MS, BridgeCensusClient, createBridgeCensusSource } from './bridge-census-client';
+import { UsbBridgeCensus } from './usb-bridge-census';
 
 type Reply = (request: number) => string | null;
 
@@ -159,5 +160,17 @@ describe('bridge census client', () => {
     await stdinEnded;
     expect(await censusClient.list()).toEqual({ bridges: [], hidDevices: [] });
     expect(listOnce).not.toHaveBeenCalled();
+  });
+});
+
+describe('createBridgeCensusSource', () => {
+  const listHidDevices = async () => [];
+
+  it('uses the audio helper census on Windows', () => {
+    expect(createBridgeCensusSource(listHidDevices, 'win32')).toBeInstanceOf(BridgeCensusClient);
+  });
+
+  it.each(['darwin', 'linux'] as const)('uses the usb package census on %s', (platform) => {
+    expect(createBridgeCensusSource(listHidDevices, platform)).toBeInstanceOf(UsbBridgeCensus);
   });
 });

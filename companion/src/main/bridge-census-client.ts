@@ -1,6 +1,8 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createInterface } from 'node:readline';
+import type { HidDeviceSummary } from '../shared/types';
 import { listBridges, parseBridgeCensus, resolveAudioHelperPath, type BridgeCensus } from './audio-helper';
+import { UsbBridgeCensus } from './usb-bridge-census';
 
 // Bridge censuses come from a resident audio helper that answers one
 // "snapshot" line at a time, as Kitsune Input's bridge device server does,
@@ -112,6 +114,19 @@ class ResidentCensusHelper {
     clearTimeout(pending.timeout);
     pending.reject(error);
   }
+}
+
+/**
+ * The platform's census: the audio helper on Windows, where only it can read
+ * container IDs, and the `usb` package everywhere else.
+ */
+export function createBridgeCensusSource(
+  listHidDevices: () => Promise<HidDeviceSummary[]>,
+  platform: NodeJS.Platform = process.platform
+): BridgeCensusPort {
+  return platform === 'win32'
+    ? new BridgeCensusClient()
+    : new UsbBridgeCensus({ listHidDevices, platform });
 }
 
 export class BridgeCensusClient implements BridgeCensusPort {

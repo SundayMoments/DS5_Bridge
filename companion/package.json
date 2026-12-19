@@ -2,23 +2,26 @@
   "name": "ds5-bridge-companion",
   "version": "2.0.1",
   "private": true,
-  "description": "Windows companion app for the Pico DS5 Bridge companion firmware.",
+  "description": "Companion app for the Pico DS5 Bridge companion firmware.",
   "author": "SundayMoments",
   "productName": "DS5 Bridge",
   "license": "AGPL-3.0-only",
+  "homepage": "https://github.com/SundayMoments/DS5_Bridge",
   "main": "dist/main/main/bootstrap.js",
   "scripts": {
     "dev": "npm run build && electron .",
     "typecheck": "tsc -p tsconfig.main.json --noEmit && tsc -p tsconfig.json --noEmit",
     "build:audio-helper": "node scripts/run-dotnet-sdk.mjs publish native/AudioHelper/AudioHelper.csproj -c Release -r win-x64 --self-contained true -o native/AudioHelper/bin/publish/win-x64",
-    "build:firmware-tools": "powershell -NoProfile -ExecutionPolicy Bypass -File ../tools/build-pico-universal-flash-nuke.ps1",
+    "build:firmware-tools": "node ../tools/build-pico-universal-flash-nuke.mjs",
     "build:app": "npm run localize:check && tsc -p tsconfig.main.json && vite build",
     "localize:extract": "node scripts/generate-localization-master.mjs",
     "localize:check": "node scripts/generate-localization-master.mjs --check",
-    "build": "npm run build:audio-helper && npm run build:app",
+    "build": "node scripts/windows-only.mjs build:audio-helper && npm run build:app",
     "package:win": "npm run build:firmware-tools && npm run build && node scripts/package-win.mjs",
     "installer:win": "npm run build:firmware-tools && npm run build && electron-builder --win nsis --x64",
-    "test": "npm run test:companion && npm run test:installer && npm run test:native && npm run test:firmware",
+    "installer:mac": "npm run build:firmware-tools && npm run build && node scripts/fetch-usb-prebuild.mjs darwin arm64 x64 && electron-builder --mac dmg zip --arm64 --x64",
+    "installer:linux": "npm run build:firmware-tools && npm run build && electron-builder --linux AppImage deb --x64",
+    "test": "npm run test:companion && npm run test:installer && node scripts/windows-only.mjs test:native && npm run test:firmware",
     "test:companion": "vitest run src",
     "test:installer": "node scripts/check-installer-upgrade-config.mjs",
     "test:native": "node scripts/run-dotnet-sdk.mjs test native/AudioHelper.Tests/AudioHelper.Tests.csproj --nologo",
@@ -43,7 +46,6 @@
       "node_modules/node-hid/binding-options.js",
       "node_modules/node-hid/nodehid.js",
       "node_modules/node-hid/package.json",
-      "node_modules/node-hid/prebuilds/HID-win32-x64/**/*",
       "node_modules/pkg-prebuilds/bindings.js",
       "node_modules/pkg-prebuilds/lib/**/*",
       "node_modules/pkg-prebuilds/package.json"
@@ -60,34 +62,40 @@
         ]
       },
       {
-        "from": "native/AudioHelper/bin/publish/win-x64",
-        "to": "native/AudioHelper",
-        "filter": [
-          "**/*"
-        ]
-      },
-      {
         "from": "firmware",
         "to": "firmware",
         "filter": [
           "pico-universal-flash-nuke.uf2",
           "pico-universal-flash-nuke.uf2.sha256"
         ]
-      },
-      {
-        "from": "../tools/windows",
-        "to": "tools/windows",
-        "filter": [
-          "clean-ds5bridge-devices.ps1"
-        ]
       }
     ],
     "asar": true,
     "asarUnpack": [
-      "node_modules/node-hid/prebuilds/**/*.node"
+      "node_modules/node-hid/prebuilds/**/*.node",
+      "node_modules/@node-usb/**/*.node"
     ],
     "npmRebuild": false,
     "win": {
+      "files": [
+        "node_modules/node-hid/prebuilds/HID-win32-x64/**/*"
+      ],
+      "extraResources": [
+        {
+          "from": "native/AudioHelper/bin/publish/win-x64",
+          "to": "native/AudioHelper",
+          "filter": [
+            "**/*"
+          ]
+        },
+        {
+          "from": "../tools/windows",
+          "to": "tools/windows",
+          "filter": [
+            "clean-ds5bridge-devices.ps1"
+          ]
+        }
+      ],
       "icon": "../assets/controllers/ds5-bridge_app-icon-tile.ico",
       "signAndEditExecutable": false,
       "target": [
@@ -98,6 +106,87 @@
           ]
         }
       ]
+    },
+    "mac": {
+      "files": [
+        "node_modules/node-hid/prebuilds/HID-darwin-*/**/*",
+        "node_modules/usb/index.js",
+        "node_modules/usb/package.json",
+        "node_modules/usb/dist/**/*",
+        "node_modules/@node-usb/usb-darwin-*/**/*"
+      ],
+      "extraResources": [
+        {
+          "from": "../assets/tray",
+          "to": "assets/tray",
+          "filter": [
+            "ds5-bridge_trayTemplate*.png"
+          ]
+        }
+      ],
+      "icon": "../assets/controllers/ds5-bridge_app-icon-tile.png",
+      "category": "public.app-category.utilities",
+      "artifactName": "DS5-Bridge-Companion-${version}-mac-${arch}.${ext}",
+      "identity": "-",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ]
+    },
+    "linux": {
+      "files": [
+        "node_modules/node-hid/prebuilds/HID-linux-x64/**/*",
+        "node_modules/node-hid/prebuilds/HID_hidraw-linux-x64/**/*",
+        "node_modules/usb/index.js",
+        "node_modules/usb/package.json",
+        "node_modules/usb/dist/**/*",
+        "node_modules/@node-usb/usb-linux-x64-gnu/**/*"
+      ],
+      "extraResources": [
+        {
+          "from": "../packaging/linux",
+          "to": "linux",
+          "filter": [
+            "70-ds5-bridge.rules"
+          ]
+        }
+      ],
+      "icon": "../assets/controllers/ds5-bridge_app-icon-tile.png",
+      "category": "Utility",
+      "synopsis": "Companion app for the DS5 Bridge",
+      "maintainer": "SundayMoments",
+      "executableName": "ds5-bridge",
+      "artifactName": "DS5-Bridge-Companion-${version}-linux-${arch}.${ext}",
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "deb": {
+      "afterInstall": "../packaging/linux/deb-after-install.sh",
+      "afterRemove": "../packaging/linux/deb-after-remove.sh"
     },
     "nsis": {
       "guid": "40464839-1bb3-5f24-b04b-13b55106e88b",
@@ -113,7 +202,8 @@
   },
   "dependencies": {
     "@fontsource/montserrat": "^5.2.8",
-    "node-hid": "^3.2.0"
+    "node-hid": "^3.2.0",
+    "usb": "^3.3.1"
   },
   "devDependencies": {
     "@fontsource-variable/inter": "^5.2.8",

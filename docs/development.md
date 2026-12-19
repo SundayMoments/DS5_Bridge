@@ -1,7 +1,7 @@
 # Development
 
-This page covers local builds for the Pico 2 W firmware and the Windows
-companion app.
+This page covers local builds for the Pico 2 W firmware and the companion app,
+which builds and runs on Windows, macOS and Linux.
 
 ## Prerequisites
 
@@ -11,9 +11,13 @@ Install these tools before building:
 - CMake and Ninja.
 - Arm GNU Toolchain `15.2.Rel1` (`arm-none-eabi-gcc` `15.2.1`).
 - Raspberry Pi Pico SDK `2.3.0`.
-- Node.js `22`.
-- .NET SDK `9.0`.
-- Windows, for building and running the companion app.
+- Node.js `22`. Newer major versions are not supported yet: under Node 26,
+  Electron's install script fails to unpack Electron, and the renderer tests
+  fail.
+- .NET SDK `9.0`, on Windows only, for the audio helper.
+
+On macOS and Linux the companion needs no .NET: `npm run build` and `npm test`
+skip the audio helper there (`scripts/windows-only.mjs`).
 
 The firmware CI currently builds with Pico SDK `2.3.0` and TinyUSB commit
 `2d56dc533e45e4e91b15e93fdab5e22e964f328d`.
@@ -93,7 +97,7 @@ Build the companion app:
 npm run build
 ```
 
-`npm run build` publishes the audio helper from:
+On Windows, `npm run build` also publishes the audio helper from:
 
 ```text
 companion/native/AudioHelper
@@ -106,7 +110,8 @@ companion/native/AudioHelper/bin/publish/win-x64
 ```
 
 Packaging also builds the repo-owned Pico Universal Flash Nuke utility from
-`tools/pico-universal-flash-nuke`, then writes the bundled UF2 and manifest used
+`tools/pico-universal-flash-nuke` (`npm run build:firmware-tools`, which runs
+`tools/build-pico-universal-flash-nuke.mjs`), then writes the bundled UF2 and manifest used
 by the Bridge Settings nuke action to:
 
 ```text
@@ -120,7 +125,30 @@ For local development:
 npm run dev
 ```
 
+### How the Companion Reaches the Bridge
+
+The bridge's companion protocol runs over a vendor USB interface. On Windows,
+WinUSB owns that interface and the .NET audio helper talks to it
+(`winusb-companion-transport.ts`). On macOS and Linux the app uses the
+[`usb`](https://www.npmjs.com/package/usb) package, which is built on the Rust
+`nusb` library, not libusb (`usb-companion-transport.ts`); no driver or kext is
+needed. `open-companion-transport.ts` picks one by platform.
+
+Features that need the Windows helper or a Windows API are listed in
+`src/shared/platform-capabilities.ts`. The main process skips them and the UI
+hides them on other platforms; flip a flag there when a platform gains its own
+implementation.
+
+On Linux the user needs access to the bridge's USB device: install
+`packaging/linux/70-ds5-bridge.rules` as described in the README.
+
 ## Packaging
+
+Each platform's packages are built on that platform. Every package needs the
+Pico Universal Flash Nuke UF2, so the Arm toolchain and Pico SDK from the
+prerequisites must be set up first, as for the firmware.
+
+### Windows
 
 Build an unpacked Windows package:
 
@@ -136,6 +164,39 @@ npm run installer:win
 
 The installer build includes the published audio helper and Pico Universal Flash
 Nuke UF2/manifest as Electron extra resources.
+
+### macOS
+
+Build `.dmg` and `.zip` files for Apple Silicon and Intel:
+
+```bash
+npm run installer:mac
+```
+
+The output is `companion/artifacts/installer/DS5-Bridge-Companion-<version>-mac-<arch>.{dmg,zip}`.
+npm installs only the build machine's native `usb` binary, so the script first
+runs `scripts/fetch-usb-prebuild.mjs` to fetch the other architecture's.
+
+The apps are ad-hoc signed (`mac.identity` is `-`) and not notarized, so users
+approve them once in System Settings (see the README). To ship signed,
+notarized builds, set `mac.identity` to a Developer ID and give electron-builder
+the usual `CSC_LINK`, `CSC_KEY_PASSWORD`, `APPLE_ID`,
+`APPLE_APP_SPECIFIC_PASSWORD` and `APPLE_TEAM_ID` secrets in the release job.
+
+### Linux
+
+Build an AppImage and a `.deb` for x64:
+
+```bash
+npm run installer:linux
+```
+
+Build them on Linux: electron-builder's AppImage tool and its `.deb` archiver
+do not work on Apple Silicon Macs. The `.deb` runs
+`packaging/linux/deb-after-install.sh` and `deb-after-remove.sh`, which are
+electron-builder's default scripts plus installing and removing the udev rule.
+When electron-builder is updated, compare the first part of each with its
+`templates/linux/after-install.tpl` and `after-remove.tpl`.
 
 ### Installer Upgrades
 
@@ -185,7 +246,8 @@ the version from `firmware-version.txt`; for example, base version `1.7.0` and
 beta number `2` produce `v1.7.0-beta.2`.
 
 The workflow creates a draft GitHub prerelease, calls the shared release build
-for both firmware targets plus the Windows installer and portable app, and only
+for both firmware targets, the Windows installer and portable app, and the
+macOS and Linux packages, and only
 publishes the prerelease after every artifact and the release metadata upload
 succeeds. A failed build remains a draft for inspection. Beta tags are
 immutable inputs: rerunning the same beta is allowed only while its tag still
@@ -224,5 +286,6 @@ npm run dev
 | `src/usb.cpp` | TinyUSB audio control callbacks and runtime settings fallback. |
 | `src/usb_descriptors.c` | USB device, configuration, HID report, audio, and string descriptors. |
 | `companion/` | Electron companion app source, protocol parser, HID service, assets, and UI. |
-| `companion/native/AudioHelper/` | Native audio helper source. |
+| `companion/native/AudioHelper/` | Native audio helper source (Windows only). |
+| `packaging/linux/` | Linux udev rule and `.deb` install scripts. |
 | `.github/workflows` | CI and release builds. |

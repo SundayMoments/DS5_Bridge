@@ -13,8 +13,12 @@ import {
   unmountApp
 } from '../../test-support/app-harness';
 
+const hapticsPlayback = vi.hoisted(() => ({ play: vi.fn(async (_gainPercent: number) => undefined) }));
+vi.mock('./haptics-test-playback', () => ({ playHapticsTestPattern: hapticsPlayback.play }));
+
 beforeAll(installDomStubs);
 afterEach(() => {
+  hapticsPlayback.play.mockReset();
   vi.useRealTimers();
   unmountApp();
 });
@@ -109,6 +113,38 @@ describe('Haptics page', () => {
     await click(testButton(page));
     expect(bridge.fn('setHapticsGain')).toHaveBeenCalledWith(140);
     expect(bridge.fn('testHaptics')).toHaveBeenCalledOnce();
+    expect(hapticsPlayback.play).not.toHaveBeenCalled();
+  });
+
+  it('plays the haptics test itself where there is no Windows audio helper, at the bridge gain', async () => {
+    const bridge = installBridgeMock(
+      fixtureSnapshot({ settings: { hapticsEnabled: true, hapticsGainPercent: 130 } }),
+      { platform: 'darwin' }
+    );
+    const host = await renderApp();
+    const page = await openPage(host, 'haptics');
+
+    await click(testButton(page));
+
+    expect(hapticsPlayback.play).toHaveBeenCalledExactlyOnceWith(130);
+    expect(bridge.fn('testHaptics')).not.toHaveBeenCalled();
+    expect(statusLabel(page)).not.toBe('Failed');
+  });
+
+  it('shows why a haptics test it played failed', async () => {
+    const reason = 'The controller audio endpoint is unavailable. Close any games using the controller and try again.';
+    installBridgeMock(
+      fixtureSnapshot({ settings: { hapticsEnabled: true } }),
+      { platform: 'darwin' }
+    );
+    hapticsPlayback.play.mockRejectedValueOnce(new Error(reason));
+    const host = await renderApp();
+    const page = await openPage(host, 'haptics');
+
+    await click(testButton(page));
+
+    expect(page.querySelector('.test-card [role="alert"]')?.textContent).toBe(reason);
+    expect(statusLabel(page)).toBe('Failed');
   });
 });
 

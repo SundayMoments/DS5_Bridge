@@ -1,6 +1,6 @@
 build
 build-*
-!tools/build-pico-universal-flash-nuke.ps1
+!tools/build-pico-universal-flash-nuke.mjs
 artifacts
 .vscode
 .idea

@@ -1,4 +1,5 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import fsPromises from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
@@ -18,11 +19,14 @@ import {
   PICO_UNIVERSAL_FLASH_NUKE_SHA256_FILE,
   findPicoBootloaderDrive,
   flashPicoFirmwareUf2,
+  listDefaultDriveRoots,
+  removableMountBases,
   mountPicoBootloaderDrive,
   nukePicoFlash
 } from './pico-firmware-updater';
 
 const tempRoots: string[] = [];
+const ORIGINAL_PLATFORM = process.platform;
 
 function tempDir(): string {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'ds5-pico-'));
@@ -39,6 +43,7 @@ function sha256(bytes: Buffer): string {
 }
 
 afterEach(() => {
+  vi.restoreAllMocks();
   while (tempRoots.length > 0) {
     const root = tempRoots.pop();
     if (root) {
@@ -76,6 +81,59 @@ describe('Pico firmware updater', () => {
     expect(result.driveRoot).toBe(path.resolve(picoDrive));
   });
 
+  it('lists the macOS volumes and the Linux removable mounts as candidate drives', async () => {
+    const directories: Record<string, string[]> = {
+      '/Volumes': ['Macintosh HD', 'RP2350', '.Trashes'],
+      '/run/media/pat': ['RPI-RP2'],
+      '/media/pat': ['RP2350'],
+      '/media': ['pat', 'cdrom']
+    };
+    const readDirectory = async (directory: string) => {
+      const entries = directories[directory];
+      if (!entries) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+      return entries;
+    };
+
+    expect(await listDefaultDriveRoots({ platform: 'darwin', username: 'pat', readDirectory }))
+      .toEqual(['/Volumes/Macintosh HD', '/Volumes/RP2350']);
+    expect(await listDefaultDriveRoots({ platform: 'linux', username: 'pat', readDirectory }))
+      .toEqual(['/run/media/pat/RPI-RP2', '/media/pat/RP2350', '/media/pat', '/media/cdrom']);
+    expect(await listDefaultDriveRoots({ platform: 'win32' })).toHaveLength(26);
+    expect((await listDefaultDriveRoots({ platform: 'win32' }))[2]).toBe('C:\\');
+  });
+
+  it('only looks straight under /media and /mnt on Linux without a user name', () => {
+    expect(removableMountBases('linux', '')).toEqual(['/media', '/mnt']);
+    expect(removableMountBases('freebsd', 'pat')).toEqual([]);
+  });
+
+  it('looks for a drive that mounts while it waits, listing the mount points again each time', async () => {
+    Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true });
+    try {
+      let mounted = false;
+      const readdir = vi.spyOn(fsPromises, 'readdir').mockImplementation((async (directory: unknown) => (
+        directory === '/Volumes' && mounted ? ['RP2350'] : []
+      )) as unknown as typeof fsPromises.readdir);
+      const realReadFile = fsPromises.readFile;
+      vi.spyOn(fsPromises, 'readFile').mockImplementation((async (file: unknown, options: unknown) => (
+        file === path.join('/Volumes/RP2350', 'INFO_UF2.TXT')
+          ? 'UF2 Bootloader v1.0\nModel: Raspberry Pi RP2350\nBoard-ID: RP2350\n'
+          : realReadFile(file as string, options as BufferEncoding)
+      )) as unknown as typeof fsPromises.readFile);
+
+      const result = await mountPicoBootloaderDrive({
+        enterBootloader: async () => {
+          setTimeout(() => { mounted = true; }, 300);
+        }
+      });
+
+      expect(result.driveRoot).toBe(path.resolve('/Volumes/RP2350'));
+      expect(readdir.mock.calls.length).toBeGreaterThan(2);
+    } finally {
+      Object.defineProperty(process, 'platform', { value: ORIGINAL_PLATFORM, configurable: true });
+    }
+  });
+
   it('copies a selected UF2 to the mounted Pico drive', async () => {
     const picoDrive = tempDir();
     const firmwareDir = tempDir();
@@ -91,6 +149,8 @@ describe('Pico firmware updater', () => {
     expect(result.ok).toBe(true);
     expect(result.targetPath).toBe(path.join(path.resolve(picoDrive), 'ds5-bridge.uf2'));
     expect(readFileSync(result.targetPath!, 'utf8')).toBe('firmware');
+    // Only the UF2 itself lands on the drive: no "._" metadata files.
+    expect(readdirSync(picoDrive).sort()).toEqual(['INFO_UF2.TXT', 'ds5-bridge.uf2']);
   });
 
   it('copies the bundled Pico Universal Flash Nuke when nuking', async () => {

@@ -16,6 +16,8 @@ import {
   feedbackSliderTicks,
   snapHapticsValue
 } from './model';
+import { playHapticsTestPattern } from './haptics-test-playback';
+import { platformCapabilities } from '../../common/platform-capabilities';
 
 export interface ControllerFeedbackInput {
   /** Speaker and lightbar writes share the controller output report with a feedback test. */
@@ -210,7 +212,13 @@ export function useControllerFeedbackController(runtime: AppRuntime, input: Cont
     ) {
       await window.bridge.setHapticsGain(hapticsValue);
     }
-    return window.bridge.testHaptics();
+    if (platformCapabilities().windowsAudioHelper) {
+      return window.bridge.testHaptics();
+    }
+    // The gain the bridge settled on, which a power-saving cap may hold below the slider.
+    const gainPercent = (await window.bridge.getStatus()).settings.hapticsGainPercent;
+    await playHapticsTestPattern(gainPercent);
+    return window.bridge.getStatus();
   }
 
   function runFeedbackTest() {

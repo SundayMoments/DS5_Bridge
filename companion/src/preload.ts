@@ -40,6 +40,8 @@ function unwrapWakeOnLanResult<T>(result: WakeOnLanResult<T>): T {
 }
 
 const api = {
+  /** The renderer works out what this platform offers with platformCapabilitiesFor. */
+  platform: process.platform,
   getStatus: (): Promise<BridgeSnapshot> => ipcRenderer.invoke('bridge:getStatus'),
   listDevices: () => ipcRenderer.invoke('bridge:listDevices'),
   listAudioHapticsSessions: (): Promise<AudioHapticsSession[]> => (

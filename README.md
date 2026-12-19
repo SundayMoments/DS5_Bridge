@@ -9,7 +9,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0--only-blue.svg" alt="License: AGPL-3.0-only"></a>
   <a href="https://github.com/SundayMoments/DS5_Bridge/releases/latest"><img src="https://img.shields.io/github/v/release/SundayMoments/DS5_Bridge?label=release" alt="Latest release"></a>
   <br>
-  <img src="https://img.shields.io/badge/platform-Windows%20companion%20app%20%7C%20Pico%202%20W%20and%20Waveshare%20firmware-287cff" alt="Platform: Windows companion app, Raspberry Pi Pico 2 W and Waveshare RP2350B-Plus-W firmware">
+  <img src="https://img.shields.io/badge/platform-Windows%2C%20macOS%2C%20Linux%20companion%20app%20%7C%20Pico%202%20W%20and%20Waveshare%20firmware-287cff" alt="Platform: Windows, macOS and Linux companion app, Raspberry Pi Pico 2 W and Waveshare RP2350B-Plus-W firmware">
 </p>
 
 <p align="center">
@@ -34,7 +34,8 @@
 DS5 Bridge lets you use a real Sony DualSense or DualSense Edge controller
 wirelessly on a Windows PC through a Raspberry Pi Pico 2 W or a Waveshare
 RP2350B-Plus-W. The controller pairs to the board over Bluetooth, and the board
-plugs into your PC over USB.
+plugs into your PC over USB. The companion app also runs on macOS and Linux;
+see [macOS and Linux](#macos-and-linux) for what differs there.
 
 The companion app gives you a clean place to adjust audio, haptics, trigger
 strength, lighting, button remaps, shortcuts, firmware tools, and other
@@ -42,22 +43,73 @@ controller behavior without rebuilding firmware.
 
 ## Quick Start
 
-1. Download the firmware for your board and the Windows companion installer
-   from [Releases](https://github.com/SundayMoments/DS5_Bridge/releases/latest):
+1. Download the firmware for your board and the companion app for your
+   system from [Releases](https://github.com/SundayMoments/DS5_Bridge/releases/latest):
    `DS5-Bridge-Firmware-v….uf2` for a Pico 2 W, or
    `DS5-Bridge-Firmware-Waveshare-v….uf2` for a Waveshare RP2350B-Plus-W.
 2. With the Pico 2 W unplugged, hold `BOOTSEL`, then connect it to your PC.
-3. Copy the `.uf2` file onto the Pico drive that appears in Windows.
+3. Copy the `.uf2` file onto the Pico drive that appears (`RP2350` in Finder on
+   a Mac).
 4. Briefly press `BOOTSEL` once, then wait about one second for the Pico to open
    its controller pairing window.
 5. Put the DualSense controller into Bluetooth pairing mode by holding `Create`
    and `PS` until the lightbar rapidly blinks blue.
-6. Wait for the controller to pair to the Pico, not directly to Windows.
+6. Wait for the controller to pair to the Pico, not directly to your computer.
 7. Install and open DS5 Bridge. The Overview page should show the connected
-   bridge and firmware version.
+   bridge and firmware version. On a Mac or Linux, see
+   [macOS and Linux](#macos-and-linux) first.
 
 Once the controller connects to the Pico, Windows sees it as a normal
 DualSense-compatible USB controller.
+
+## macOS and Linux
+
+The companion app runs on macOS (Apple Silicon and Intel) and Linux (x64) as
+well as Windows. Each [release](https://github.com/SundayMoments/DS5_Bridge/releases/latest)
+has these downloads:
+
+| System | Download |
+| --- | --- |
+| Windows | `DS5-Bridge-Companion-Setup-v….exe` |
+| macOS, Apple Silicon | `DS5-Bridge-Companion-…-mac-arm64.dmg` (or `.zip`) |
+| macOS, Intel | `DS5-Bridge-Companion-…-mac-x64.dmg` (or `.zip`) |
+| Linux, Debian or Ubuntu | `DS5-Bridge-Companion-…-linux-amd64.deb` |
+| Linux, other distributions | `DS5-Bridge-Companion-…-linux-x86_64.AppImage` |
+
+**macOS.** Open the `.dmg` and drag DS5 Bridge to Applications. The app is not
+notarized by Apple yet, so macOS refuses to open it the first time. Try to open
+it once, then go to System Settings > Privacy & Security and choose
+**Open Anyway** next to the message about DS5 Bridge. (Before macOS 15 you can
+instead Control-click the app and choose **Open**.) It opens normally after
+that. Closing the window keeps DS5 Bridge running in the menu bar, and launch
+at login starts it there.
+
+**Linux.** The app needs permission to open the bridge over USB. The `.deb`
+installs a udev rule that grants it to the signed-in user. With the AppImage,
+install the rule once yourself, then unplug and replug the bridge:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/SundayMoments/DS5_Bridge/main/packaging/linux/70-ds5-bridge.rules
+sudo install -m 0644 70-ds5-bridge.rules /etc/udev/rules.d/
+sudo udevadm control --reload-rules && sudo udevadm trigger
+chmod +x DS5-Bridge-Companion-*.AppImage
+```
+
+Linux support is the newest and least tested; please report what you find.
+
+**Windows-only for now.** These features rely on Windows audio and input APIs,
+so the app hides or disables them on macOS and Linux:
+
+- Audio Haptics (system or per-app audio turned into haptics).
+- Chord functions that type keyboard shortcuts or media keys. Chords that change
+  controller settings work everywhere.
+- Wake-on-LAN setup. Wake PC on Controller (USB wake) is still offered.
+- The Xbox persona, which needs the Windows Xbox 360 controller driver.
+- Emergency Device Repair, which only applies to Windows' device records.
+
+Everything else works the same: status, audio and mic, haptics and rumble,
+adaptive triggers, lighting, deadzones, remapping, the speaker and haptics
+tests, persona switching, and firmware updates from the app.
 
 ## BOOTSEL Button Gestures
 
@@ -301,6 +353,8 @@ Wake-on-LAN.
   [Windows device cleanup](docs/windows-device-cleanup.md) or System >
   Emergency Device Repair.
 - Battery level may be inaccurate while the controller is charging.
+- On Linux, if DS5 Bridge cannot open the bridge, install the udev rule from
+  [macOS and Linux](#macos-and-linux) and replug the bridge.
 - If Wake PC does not wake the computer, check that the PC is wired by
   Ethernet, that **Wake on Magic Packet** is enabled for that adapter, and that
   Windows Fast Startup is off if the PC was shut down rather than asleep. The
@@ -311,7 +365,8 @@ Wake-on-LAN.
 - Raspberry Pi Pico 2 W or Waveshare RP2350B-Plus-W.
 - Sony DualSense or DualSense Edge controller.
 - Data-capable USB cable that fits your board (micro-USB on the Pico 2 W).
-- Windows for the companion app.
+- Windows, macOS or Linux (x64) for the companion app. See
+  [macOS and Linux](#macos-and-linux) for what is Windows-only.
 
 ## For Developers
 
@@ -334,6 +389,7 @@ steps.
 | `src/bootloader_*.{h,cpp}` | Controller-confirmed, HMAC-authorized entry into USB flashing mode. |
 | `companion/` | Electron companion app source, protocol parser, HID service, assets, and UI. |
 | `companion/native/AudioHelper/` | Windows audio helper used by the companion app for audio sessions, haptics mirroring, endpoint setup, and media integrations. |
+| `packaging/linux/` | Linux udev rule and `.deb` install scripts. |
 | `.github/workflows` | CI and release builds. |
 
 ## Development Notes

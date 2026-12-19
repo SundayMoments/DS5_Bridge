@@ -15,6 +15,7 @@ import {
   IconViewfinder,
   IconVolume
 } from '@tabler/icons-react';
+import type { PlatformCapabilities } from '@shared/types';
 
 export type ControlTab =
   | 'overview'
@@ -96,6 +97,11 @@ export const CONTROL_TAB_GROUPS: readonly ControlTabGroupDefinition[] = [
     ]
   }
 ];
+
+/** A tab this platform cannot offer, such as Audio Haptics without the Windows helper. */
+export function controlTabAvailable(tab: ControlTab, capabilities: PlatformCapabilities): boolean {
+  return tab !== 'audio-haptics' || capabilities.systemAudioHaptics;
+}
 
 export const CONTROL_TABS: readonly ControlTabDefinition[] = [
   CONTROL_TAB_DEFINITIONS.overview,
