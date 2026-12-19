@@ -136,6 +136,14 @@ type StatusOverrides = {
   wakeOnConnectEnabled?: boolean;
 };
 
+// Sent ahead to a bridge that is still waiting for a controller.
+const SPEAKER_SETTINGS_COMMANDS = [
+  COMMAND_ID.SET_SPEAKER_GAIN_AUTO,
+  COMMAND_ID.SET_SPEAKER_GAIN,
+  COMMAND_ID.SET_HEADPHONES_ONLY,
+  COMMAND_ID.SET_SPEAKER_VOLUME
+];
+
 const FULL_REAPPLY_COMMANDS = [
   COMMAND_ID.SET_LIGHTBAR_RESTORE_ENABLED,
   COMMAND_ID.SET_LIGHTBAR_COLOR,
@@ -1516,29 +1524,108 @@ describe('BridgeService', () => {
     const device = new MockHidDevice();
     device.status = statusReport({ controllerConnected: false, settingsRevision: 10 });
     device.settingsRevision = 10;
-    device.ackReports.push(ackReport({
-      commandId: COMMAND_ID.SET_SPEAKER_VOLUME,
-      sequence: 99,
-      result: ACK_RESULT.OK,
-      settingsRevision: 11
-    }));
     hidMock.state.devicesList = [companionDeviceInfo()];
     hidMock.state.openDevices.set('companion-path', device);
 
     await poll(service);
+    // The poll sent the speaker settings ahead; the stale ACK is for what follows.
+    const settingsRevision = service.getSnapshot().diagnostics.settingsRevision;
+    device.ackReports.push(ackReport({
+      commandId: COMMAND_ID.SET_SPEAKER_VOLUME,
+      sequence: 99,
+      result: ACK_RESULT.OK,
+      settingsRevision: device.settingsRevision + 1
+    }));
 
     await expect(service.setHapticsGain(80)).rejects.toThrow('Stale companion ACK');
 
     const snapshot = service.getSnapshot();
     expect(device.sentReports.at(-1)?.[7]).toBe(COMMAND_ID.SET_HAPTICS_GAIN);
     expect(snapshot.settings.hapticsGainPercent).toBe(100);
-    expect(snapshot.diagnostics.settingsRevision).toBe(10);
+    expect(snapshot.diagnostics.settingsRevision).toBe(settingsRevision);
     expect(snapshot.diagnostics.lastAck).toMatchObject({
       commandId: COMMAND_ID.SET_SPEAKER_VOLUME,
       commandSequence: 99,
       resultCode: ACK_RESULT.OK
     });
     expect(snapshot.diagnostics.lastError).toContain('expected command 0x01 sequence');
+  });
+
+  it('sends the speaker settings to a bridge that is still waiting for a controller', async () => {
+    const service = serviceFixture({
+      speakerEnabled: true,
+      speakerVolumePercent: 70,
+      speakerGainLevel: 3,
+      speakerGainAutoEnabled: false,
+      headphonesOnlyEnabled: true
+    });
+    const device = new MockHidDevice();
+    device.status = statusReport({ controllerConnected: false, uptimeSeconds: 10 });
+    hidMock.state.devicesList = [companionDeviceInfo()];
+    hidMock.state.openDevices.set('companion-path', device);
+    const sent = () => device.sentReports.map((report) => [report[7], report[9]]);
+    const speakerSettings = [
+      [COMMAND_ID.SET_SPEAKER_GAIN_AUTO, 0],
+      [COMMAND_ID.SET_SPEAKER_GAIN, 3],
+      [COMMAND_ID.SET_HEADPHONES_ONLY, 1],
+      [COMMAND_ID.SET_SPEAKER_VOLUME, 70]
+    ];
+
+    // A bridge that just started has Headphones Only off; without this the
+    // speaker played until the full re-send that follows a controller connect.
+    await poll(service);
+    expect(sent()).toEqual(speakerSettings);
+
+    // Once per bridge session.
+    await poll(service);
+    expect(sent()).toEqual(speakerSettings);
+
+    // A lower uptime means the bridge restarted and is back at its defaults.
+    device.status = statusReport({ controllerConnected: false, uptimeSeconds: 2 });
+    await poll(service);
+    expect(sent()).toEqual([...speakerSettings, ...speakerSettings]);
+  });
+
+  it('retries speaker settings a waiting bridge rejected, a limited number of times', async () => {
+    const service = serviceFixture({ headphonesOnlyEnabled: true });
+    const device = new MockHidDevice();
+    device.status = statusReport({ controllerConnected: false });
+    hidMock.state.devicesList = [companionDeviceInfo()];
+    hidMock.state.openDevices.set('companion-path', device);
+    const sentIds = () => device.sentReports.map((report) => report[7]);
+
+    // The first command of each attempt fails, so each attempt stops there.
+    device.ackResults.push(ACK_RESULT.ERR_INVALID_VALUE, ACK_RESULT.ERR_INVALID_VALUE);
+    await poll(service);
+    await poll(service);
+    expect(sentIds()).toEqual([COMMAND_ID.SET_SPEAKER_GAIN_AUTO, COMMAND_ID.SET_SPEAKER_GAIN_AUTO]);
+
+    // The third attempt goes through, and nothing is sent after that.
+    await poll(service);
+    await poll(service);
+    expect(sentIds()).toEqual([
+      COMMAND_ID.SET_SPEAKER_GAIN_AUTO,
+      COMMAND_ID.SET_SPEAKER_GAIN_AUTO,
+      ...SPEAKER_SETTINGS_COMMANDS
+    ]);
+  });
+
+  it('stops sending speaker settings ahead after three failed attempts', async () => {
+    const service = serviceFixture({ headphonesOnlyEnabled: true });
+    const device = new MockHidDevice();
+    device.status = statusReport({ controllerConnected: false });
+    hidMock.state.devicesList = [companionDeviceInfo()];
+    hidMock.state.openDevices.set('companion-path', device);
+
+    device.ackResults.push(
+      ACK_RESULT.ERR_INVALID_VALUE,
+      ACK_RESULT.ERR_INVALID_VALUE,
+      ACK_RESULT.ERR_INVALID_VALUE
+    );
+    for (let attempt = 0; attempt < 5; attempt++) {
+      await poll(service);
+    }
+    expect(device.sentReports).toHaveLength(3);
   });
 
   it('reads why the bridge last reset once per bridge session', async () => {
@@ -1771,8 +1858,10 @@ describe('BridgeService', () => {
     hidMock.state.openDevices.set('companion-path', device);
 
     await poll(service);
-    expect(device.sentReports).toEqual([]);
+    // No caps yet: only the speaker settings a waiting bridge is sent ahead.
+    expect(device.sentReports.map((report) => report[7])).toEqual(SPEAKER_SETTINGS_COMMANDS);
 
+    device.sentReports = [];
     device.audioStatusReports = [audioStatusReport({ headsetPlugged: true })];
     await poll(service);
     expect(device.sentReports.map((report) => [report[7], report[9]])).toEqual([

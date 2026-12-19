@@ -188,6 +188,7 @@ const FEEDBACK_TRACE_LOG_LINE_LIMIT = 300;
 const FEEDBACK_TRACE_MAX_READS_PER_POLL = 32;
 const FIRMWARE_LOG_MAX_READS_PER_POLL = 64;
 const STARTUP_REAPPLY_MIN_SETTLE_MS = 0;
+const SPEAKER_SETTINGS_AHEAD_MAX_ATTEMPTS = 3;
 const STARTUP_REAPPLY_RETRY_DELAYS_MS = [250, 650, 1300] as const;
 const HOST_PERSONA_TRANSITION_TIMEOUT_MS = 8000;
 const HOST_PERSONA_TRANSITION_SETTLE_MS = 0;
@@ -1325,6 +1326,9 @@ export class BridgeService extends EventEmitter {
   private nextReapplyAt = 0;
   private reapplyGeneration = 0;
   private activeReapplyGeneration: number | null = null;
+  /** The bridge already has the speaker settings in this session, sent ahead or by a full re-send. */
+  private bridgeHasSpeakerSettings = false;
+  private speakerSettingsAheadAttempts = 0;
   private pollPausedUntil = 0;
   private readonly audioDebugLogPath: string | null = null;
   private firmwareLogPath: string | null = null;
@@ -4293,6 +4297,8 @@ export class BridgeService extends EventEmitter {
       this.sessionKey = `${this.devicePath ?? 'unknown'}:${Date.now()}`;
       this.sessionPath = this.devicePath;
       this.resetStartupReapplyState();
+      this.bridgeHasSpeakerSettings = false;
+      this.speakerSettingsAheadAttempts = 0;
       // Captured once per bridge boot, so read it once per session.
       this.resetEvidence = await this.readResetEvidence();
     }
@@ -4358,6 +4364,9 @@ export class BridgeService extends EventEmitter {
       this.controllerConnectedSince = 0;
       this.reapplyAttempt = 0;
       this.nextReapplyAt = 0;
+      if (!transition) {
+        await this.sendSpeakerSettingsAhead(settings);
+      }
     }
     await this.pollShortcutEvent();
   }
@@ -4564,6 +4573,7 @@ export class BridgeService extends EventEmitter {
         return;
       }
       this.reappliedSessionKey = this.sessionKey;
+      this.bridgeHasSpeakerSettings = true;
       reapplied = true;
     } catch (error) {
       if (generation !== this.reapplyGeneration) {
@@ -4587,6 +4597,26 @@ export class BridgeService extends EventEmitter {
 
   private get reapplyActive(): boolean {
     return this.activeReapplyGeneration !== null;
+  }
+
+  // A bridge that has just started plays its speaker at the firmware defaults,
+  // and the full re-send waits for a controller. A speaker the user silenced
+  // (Headphones Only, or Speaker off) was then heard for about half a second
+  // on the first connect. The bridge keeps its settings across the USB
+  // re-attach a controller connection causes, so the speaker settings go out
+  // while it is still waiting for one.
+  private async sendSpeakerSettingsAhead(settings: CompanionSettings): Promise<void> {
+    if (this.bridgeHasSpeakerSettings || this.speakerSettingsAheadAttempts >= SPEAKER_SETTINGS_AHEAD_MAX_ATTEMPTS) {
+      return;
+    }
+    this.speakerSettingsAheadAttempts += 1;
+    try {
+      await this.applySpeakerSettings(settings, false);
+      this.bridgeHasSpeakerSettings = true;
+    } catch {
+      // The next status poll tries again, and the full re-send follows once a
+      // controller connects either way.
+    }
   }
 
   private async applyCurrentSettings(settings: CompanionSettings, expectSettingsRevisionChange: boolean): Promise<void> {
