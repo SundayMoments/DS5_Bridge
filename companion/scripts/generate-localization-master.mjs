@@ -29,7 +29,8 @@ const completeCatalogs = new Map([
   ['pl.json', 'pl'],
   ['ko.json', 'ko'],
   ['zh-Hans.json', 'zh-Hans'],
-  ['ru.json', 'ru']
+  ['ru.json', 'ru'],
+  ['uk.json', 'uk']
 ]);
 // Brand, product, and hardware names that stay in English in every catalog.
 const allowedSourceIdenticalPhrases = [

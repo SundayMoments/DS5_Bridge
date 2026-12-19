@@ -2,7 +2,7 @@ import { IconAi } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
 import { isAiTranslatedUiLocale } from '../../common/localization';
 
-type AiAbbreviation = 'AI' | 'IA' | 'ИИ';
+type AiAbbreviation = 'AI' | 'IA' | 'ИИ' | 'ШІ';
 
 // Each language's option shows the abbreviation for artificial intelligence the
 // way that language writes it, matching its own "AI-translated" text. Languages
@@ -14,6 +14,7 @@ const AI_ABBREVIATION_BY_LOCALE: Readonly<Record<string, AiAbbreviation>> = {
   it: 'IA',
   'pt-BR': 'IA',
   ru: 'ИИ',
+  uk: 'ШІ',
 };
 
 function aiAbbreviation(locale: string): AiAbbreviation {
@@ -61,6 +62,17 @@ function IconRuAi() {
   );
 }
 
+/** The Ukrainian abbreviation: the Cyrillic letters Ш and І, as tall as "AI". */
+function IconUkAi() {
+  return (
+    <AbbreviationIcon>
+      <path d="M6 8v8h8v-8" />
+      <path d="M10 8v8" />
+      <path d="M18 8v8" />
+    </AbbreviationIcon>
+  );
+}
+
 export function renderLanguageOption(label: string, locale: string): ReactNode {
   const aiTranslated = isAiTranslatedUiLocale(locale);
   const abbreviation = aiTranslated ? aiAbbreviation(locale) : undefined;
@@ -76,6 +88,7 @@ export function renderLanguageOption(label: string, locale: string): ReactNode {
       )}
       {abbreviation === 'IA' && <IconIa />}
       {abbreviation === 'ИИ' && <IconRuAi />}
+      {abbreviation === 'ШІ' && <IconUkAi />}
     </span>
   );
 }

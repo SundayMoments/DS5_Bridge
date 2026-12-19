@@ -898,6 +898,7 @@ describe('SettingsStore', () => {
     expect(normalizeUiLocalePreference('zh-CN')).toBe('zh-Hans');
     expect(normalizeUiLocalePreference('es-MX')).toBe('es-419');
     expect(normalizeUiLocalePreference('ru-RU')).toBe('ru');
+    expect(normalizeUiLocalePreference('uk-UA')).toBe('uk');
     expect(normalizeUiLocalePreference('zh-TW')).toBe('system');
     expect(normalizeUiLocalePreference('klingon')).toBe('system');
     expect(normalizeUiLocalePreference(null)).toBe('system');

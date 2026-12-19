@@ -6,11 +6,13 @@ import { renderLanguageOption } from './LanguageSelectOption';
 const AI_ICON_PATH = 'M8 16v-6a2 2 0 1 1 4 0v6';
 const IA_ICON_PATH = 'M12 16v-6a2 2 0 1 1 4 0v6';
 const RU_ICON_PATH = 'M6 8v8l4 -8v8';
+const UK_ICON_PATH = 'M6 8v8h8v-8';
 
 const ICON_PATH_BY_ABBREVIATION: Record<string, string> = {
   AI: AI_ICON_PATH,
   IA: IA_ICON_PATH,
   ИИ: RU_ICON_PATH,
+  ШІ: UK_ICON_PATH,
 };
 
 function markup(label: string, locale: string): string {
@@ -45,6 +47,10 @@ describe('Language option', () => {
 
   it('marks Russian with the letters ИИ', () => {
     expectOnlyMark(markup('Русский', 'ru'), 'ИИ');
+  });
+
+  it('marks Ukrainian with the letters ШІ', () => {
+    expectOnlyMark(markup('Українська', 'uk'), 'ШІ');
   });
 
   it('keeps the letters AI for the languages that write AI', () => {
