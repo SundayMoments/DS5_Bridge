@@ -2,16 +2,26 @@ import { IconAi } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
 import { isAiTranslatedUiLocale } from '../../common/localization';
 
-// Spanish abbreviates artificial intelligence as "IA", so its options show the
-// two letters in that order.
-const IA_ABBREVIATION_LOCALES: ReadonlySet<string> = new Set(['es-419', 'es-ES']);
+type AiAbbreviation = 'AI' | 'IA' | 'ИИ';
 
-function aiAbbreviation(locale: string): 'AI' | 'IA' {
-  return IA_ABBREVIATION_LOCALES.has(locale) ? 'IA' : 'AI';
+// Each language's option shows the abbreviation for artificial intelligence the
+// way that language writes it, matching its own "AI-translated" text. Languages
+// not listed here write "AI".
+const AI_ABBREVIATION_BY_LOCALE: Readonly<Record<string, AiAbbreviation>> = {
+  'es-419': 'IA',
+  'es-ES': 'IA',
+  fr: 'IA',
+  it: 'IA',
+  'pt-BR': 'IA',
+  ru: 'ИИ',
+};
+
+function aiAbbreviation(locale: string): AiAbbreviation {
+  return AI_ABBREVIATION_BY_LOCALE[locale] ?? 'AI';
 }
 
-/** Tabler's "AI" icon with its letters swapped: the same strokes, I then A. */
-function IconIa() {
+/** A two-letter mark drawn like Tabler's "AI" icon: same box, same strokes. */
+function AbbreviationIcon({ children }: { children: ReactNode }) {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
@@ -25,10 +35,29 @@ function IconIa() {
       focusable="false"
     >
       <title>AI-translated</title>
+      {children}
+    </svg>
+  );
+}
+
+/** Tabler's "AI" icon with its letters swapped: I then A. */
+function IconIa() {
+  return (
+    <AbbreviationIcon>
       <path d="M8 8v8" />
       <path d="M12 16v-6a2 2 0 1 1 4 0v6" />
       <path d="M12 13h4" />
-    </svg>
+    </AbbreviationIcon>
+  );
+}
+
+/** The Russian abbreviation: the Cyrillic letter И twice, as tall as "AI". */
+function IconRuAi() {
+  return (
+    <AbbreviationIcon>
+      <path d="M6 8v8l4 -8v8" />
+      <path d="M14 8v8l4 -8v8" />
+    </AbbreviationIcon>
   );
 }
 
@@ -46,6 +75,7 @@ export function renderLanguageOption(label: string, locale: string): ReactNode {
         <IconAi aria-hidden="true" focusable="false" title="AI-translated" />
       )}
       {abbreviation === 'IA' && <IconIa />}
+      {abbreviation === 'ИИ' && <IconRuAi />}
     </span>
   );
 }
