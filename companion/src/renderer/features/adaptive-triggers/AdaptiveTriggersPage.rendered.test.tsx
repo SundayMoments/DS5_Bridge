@@ -10,6 +10,7 @@ import {
   installDomStubs,
   openPage,
   renderApp,
+  setRange,
   unmountApp
 } from '../../test-support/app-harness';
 
@@ -69,8 +70,8 @@ const customProfile = {
 };
 const customDraft = { profileId: 'custom', mode: 'weapon', startPercent: 20, wallPercent: 60, forcePercent: 85 };
 
-function storeLabWorkspace(enabled: boolean, active: boolean) {
-  window.localStorage.setItem('ds5bridge.triggerLabProfiles', JSON.stringify([customProfile]));
+function storeLabWorkspace(enabled: boolean, active: boolean, profile: Partial<typeof customProfile> = {}) {
+  window.localStorage.setItem('ds5bridge.triggerLabProfiles', JSON.stringify([{ ...customProfile, ...profile }]));
   window.localStorage.setItem('ds5bridge.triggerLabWorkspace', JSON.stringify({
     enabled,
     linked: true,
@@ -136,6 +137,53 @@ describe('Trigger Lab page', () => {
     bridge.emit(fixtureSnapshot({ settings: { adaptiveTriggersEnabled: false } }));
     await act(async () => undefined);
     expect(apply.mock.calls.length).toBeGreaterThan(restores);
+  });
+
+  it('shows only the pull positions each mode can really use', async () => {
+    storeLabWorkspace(true, false);
+    installBridgeMock(fixtureSnapshot());
+    const host = await renderApp();
+    const page = await openPage(host, 'trigger-lab');
+    const card = page.querySelector('.trigger-lab-card')!;
+    const slider = (name: string) => card.querySelector<HTMLInputElement>(`input[aria-label="Left Trigger ${name}"]`);
+    const bounds = (name: string) => [slider(name)?.min, slider(name)?.max, slider(name)?.step];
+    const shown = () => [...card.querySelectorAll('.trigger-lab-meter-row')].map((row) => (
+      `${row.querySelector('span')?.textContent} ${row.querySelector('strong')?.textContent}`
+    ));
+
+    // Weapon can only start in zones 2-7 and end one zone later, up to zone 8.
+    expect(bounds('start')).toEqual(['20', '70', '10']);
+    expect(bounds('wall')).toEqual(['30', '80', '10']);
+
+    await setRange(slider('start')!, 70);
+    expect(bounds('wall')).toEqual(['80', '80', '10']);
+    expect(shown()).toEqual(['Start 70%', 'Wall 80%', 'Force 85%']);
+
+    await click(buttonByText(card, 'Feedback'));
+    expect(bounds('start')).toEqual(['0', '90', '10']);
+    expect(slider('wall')).toBeNull();
+    expect(shown()).toEqual(['Start 70%', 'Wall —', 'Force 85%']);
+
+    await click(buttonByText(card, 'Vibration'));
+    expect(bounds('frequency')).toEqual(['0', '100', '5']);
+    expect(shown()).toEqual(['Start 70%', 'Frequency 22 Hz', 'Force 85%']);
+  });
+
+  it('applies a saved weapon start the firmware can’t use as the start it really gets', async () => {
+    storeLabWorkspace(true, false, { startPercent: 0, wallPercent: 60, forcePercent: 20 });
+    const bridge = installBridgeMock(fixtureSnapshot());
+    const host = await renderApp();
+    const page = await openPage(host, 'trigger-lab');
+    expect(page.querySelector('.trigger-lab-meter-row strong')?.textContent).toBe('20%');
+
+    await click(page.querySelector('[role="switch"][aria-label="Left Trigger persistent lab effect"]'));
+    expect(bridge.fn('applyAdaptiveTriggerEffect')).toHaveBeenLastCalledWith({
+      mode: 'weapon',
+      target: 'both',
+      startPercent: 20,
+      wallPercent: 60,
+      forcePercent: 20
+    });
   });
 
   it('saves the current draft as a named profile', async () => {

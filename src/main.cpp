@@ -225,6 +225,9 @@ void controller_output_submit_usb_payload(uint8_t const *payload, uint16_t paylo
         }
     }
 
+    // Recorded in every mode, so turning Auto speaker gain on mid-game picks
+    // up the level the game already set.
+    controller_output_policy_note_host_speaker_amp(outputData + 3, payloadLen);
     const bool lightbarOverride = companion_lightbar_override_active();
     const bool hostClearsLightbar = controller_output_policy_host_output_clears_lightbar(outputData + 3, payloadLen);
     const bool hostSetsLightbar = controller_output_policy_host_output_sets_lightbar(outputData + 3, payloadLen);
@@ -263,6 +266,13 @@ void controller_output_submit_usb_payload(uint8_t const *payload, uint16_t paylo
         outputData + 3,
         payloadLen,
         lightbarOverride
+    );
+    // The brightness setting dims the game's color too. The ownership checks
+    // above saw the game's own color, so a dimmed one still counts as set.
+    controller_output_policy_scale_host_lightbar_payload(
+        outputData + 3,
+        payloadLen,
+        bt_lightbar_brightness_percent()
     );
     bt_sanitize_host_speaker_amp_ownership(outputData, sizeof(outputData));
     bt_sanitize_host_mic_ownership(outputData, sizeof(outputData));
@@ -615,11 +625,13 @@ static __attribute__((noinline, noclone)) void __not_in_flash_func(process_contr
         return;
     }
 #endif
+    bt_note_dock_input_report(controller_report, sizeof(controller_report));
 
     BridgeControllerState controller_state{};
     if (!dualsense_decode_usb_input_report(controller_report, sizeof(controller_report), controller_state)) {
         return;
     }
+    bt_note_controller_battery(controller_state.battery_percent, controller_state.raw_power_state);
 
     critical_section_enter_blocking(&report_cs);
     memcpy(interrupt_in_data, controller_report, sizeof(controller_report));

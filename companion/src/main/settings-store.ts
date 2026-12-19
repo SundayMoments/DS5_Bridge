@@ -7,6 +7,7 @@ import {
   DEFAULT_BUTTON_REMAP_PROFILE,
   DEFAULT_BUTTON_REMAP_PROFILE_ID,
   DEFAULT_CONTROLLER_PROFILE_ID,
+  LIGHTBAR_BATTERY_MODES,
   MAX_CHORD_ASSIGNMENTS,
   MAX_CHORD_FUNCTION_NAME_LENGTH,
   MAX_KEYBOARD_FUNCTION_KEYS,
@@ -38,6 +39,7 @@ import type {
   ChordMediaAction,
   ChordStarterId,
   HostPersonaMode,
+  LightbarBatteryMode,
   RemapButtonId
 } from '../shared/protocol';
 import { isUiScalePercent, isUiTextScalePercent } from '../shared/types';
@@ -162,6 +164,7 @@ export const DEFAULT_SETTINGS: CompanionSettings = {
   uiThemePreset: 'dark',
   uiLocale: SYSTEM_UI_LOCALE,
   launchAtStartupEnabled: false,
+  startHiddenEnabled: false,
   showBatteryPercentTrayIcon: false,
   closeButtonQuits: false,
   kitsuneInputPromotionDismissed: false,
@@ -184,6 +187,8 @@ export const DEFAULT_SETTINGS: CompanionSettings = {
   speakerEnabled: DEFAULT_CONTROLLER_PROFILE_SETTINGS.speakerEnabled,
   speakerVolumePercent: DEFAULT_CONTROLLER_PROFILE_SETTINGS.speakerVolumePercent,
   speakerGainLevel: 4,
+  speakerGainAutoEnabled: false,
+  headphonesOnlyEnabled: false,
   selectedBridgePath: null,
   selectedBridgeUniqueId: null,
   bridgeIdentities: {},
@@ -204,6 +209,7 @@ export const DEFAULT_SETTINGS: CompanionSettings = {
   lightbarBrightnessPercent: DEFAULT_CONTROLLER_PROFILE_SETTINGS.lightbarBrightnessPercent,
   lightbarOverrideEnabled: DEFAULT_CONTROLLER_PROFILE_SETTINGS.lightbarOverrideEnabled,
   lightbarRestoreEnabled: true,
+  lightbarBatteryMode: 'off',
   muteButtonMode: DEFAULT_CONTROLLER_PROFILE_SETTINGS.muteButtonMode,
   muteKeyboardUsage: DEFAULT_CONTROLLER_PROFILE_SETTINGS.muteKeyboardUsage,
   muteKeyboardModifiers: DEFAULT_CONTROLLER_PROFILE_SETTINGS.muteKeyboardModifiers,
@@ -215,6 +221,7 @@ export const DEFAULT_SETTINGS: CompanionSettings = {
   idleDisconnectEnabled: true,
   idleDisconnectTimeoutMinutes: 15,
   usbSuspendDisconnectEnabled: true,
+  dockPowerOffEnabled: true,
   wakeOnConnectEnabled: true,
   sleepKeybindEnabled: DEFAULT_CONTROLLER_PROFILE_SETTINGS.sleepKeybindEnabled,
   speakerVolumeShortcutEnabled: DEFAULT_CONTROLLER_PROFILE_SETTINGS.speakerVolumeShortcutEnabled,
@@ -244,6 +251,10 @@ function normalizeColor(value: unknown): string {
 
 function normalizePresetId(value: unknown): CompanionSettings['selectedPresetId'] {
   return normalizeBridgePresetId(value, DEFAULT_SETTINGS.selectedPresetId);
+}
+
+function normalizeLightbarBatteryMode(value: unknown): LightbarBatteryMode {
+  return LIGHTBAR_BATTERY_MODES.find((mode) => mode === value) ?? DEFAULT_SETTINGS.lightbarBatteryMode;
 }
 
 function normalizePollingRateMode(value: unknown): CompanionSettings['pollingRateMode'] {
@@ -942,6 +953,9 @@ function normalizeSettings(value: Partial<CompanionSettings> | null | undefined)
     launchAtStartupEnabled: typeof value?.launchAtStartupEnabled === 'boolean'
       ? value.launchAtStartupEnabled
       : DEFAULT_SETTINGS.launchAtStartupEnabled,
+    startHiddenEnabled: typeof value?.startHiddenEnabled === 'boolean'
+      ? value.startHiddenEnabled
+      : DEFAULT_SETTINGS.startHiddenEnabled,
     showBatteryPercentTrayIcon: typeof value?.showBatteryPercentTrayIcon === 'boolean'
       ? value.showBatteryPercentTrayIcon
       : DEFAULT_SETTINGS.showBatteryPercentTrayIcon,
@@ -1017,6 +1031,12 @@ function normalizeSettings(value: Partial<CompanionSettings> | null | undefined)
     speakerGainLevel: Number.isFinite(value?.speakerGainLevel)
       ? Math.max(1, Math.min(7, Math.round(value!.speakerGainLevel!)))
       : DEFAULT_SETTINGS.speakerGainLevel,
+    speakerGainAutoEnabled: typeof value?.speakerGainAutoEnabled === 'boolean'
+      ? value.speakerGainAutoEnabled
+      : DEFAULT_SETTINGS.speakerGainAutoEnabled,
+    headphonesOnlyEnabled: typeof value?.headphonesOnlyEnabled === 'boolean'
+      ? value.headphonesOnlyEnabled
+      : DEFAULT_SETTINGS.headphonesOnlyEnabled,
     selectedBridgePath: typeof value?.selectedBridgePath === 'string'
       && value.selectedBridgePath.trim().length > 0
       && value.selectedBridgePath.length <= 4096
@@ -1060,6 +1080,7 @@ function normalizeSettings(value: Partial<CompanionSettings> | null | undefined)
     lightbarRestoreEnabled: typeof value?.lightbarRestoreEnabled === 'boolean'
       ? value.lightbarRestoreEnabled
       : DEFAULT_SETTINGS.lightbarRestoreEnabled,
+    lightbarBatteryMode: normalizeLightbarBatteryMode(value?.lightbarBatteryMode),
     muteButtonMode: value?.muteButtonMode === 'keyboard'
       || value?.muteButtonMode === 'quiet'
       || value?.muteButtonMode === 'chord'
@@ -1094,6 +1115,9 @@ function normalizeSettings(value: Partial<CompanionSettings> | null | undefined)
     usbSuspendDisconnectEnabled: typeof value?.usbSuspendDisconnectEnabled === 'boolean'
       ? value.usbSuspendDisconnectEnabled
       : DEFAULT_SETTINGS.usbSuspendDisconnectEnabled,
+    dockPowerOffEnabled: typeof value?.dockPowerOffEnabled === 'boolean'
+      ? value.dockPowerOffEnabled
+      : DEFAULT_SETTINGS.dockPowerOffEnabled,
     wakeOnConnectEnabled: typeof value?.wakeOnConnectEnabled === 'boolean'
       ? value.wakeOnConnectEnabled
       : DEFAULT_SETTINGS.wakeOnConnectEnabled,

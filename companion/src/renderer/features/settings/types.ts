@@ -10,6 +10,7 @@ export interface SettingsPageModel {
     | 'uiTextScalePercent'
     | 'uiThemePreset'
     | 'launchAtStartupEnabled'
+    | 'startHiddenEnabled'
     | 'showBatteryPercentTrayIcon'
     | 'closeButtonQuits'
     | 'ledEnabled'
@@ -17,11 +18,14 @@ export interface SettingsPageModel {
     | 'idleDisconnectEnabled'
     | 'idleDisconnectTimeoutMinutes'
     | 'usbSuspendDisconnectEnabled'
+    | 'dockPowerOffEnabled'
     | 'wakeOnConnectEnabled'
     | 'controllerPowerSavingEnabled'
     | 'edgeProfileSwitchingBlocked'
     | 'sleepKeybindEnabled'
     | 'speakerVolumeShortcutEnabled'
+    | 'speakerGainAutoEnabled'
+    | 'headphonesOnlyEnabled'
     | 'lightbarRestoreEnabled'
     | 'notifyControllerConnection'
     | 'notifyLowBattery'
@@ -69,6 +73,7 @@ export interface SettingsPageActions {
   /** Accepts a catalog option; settings normalize it to a bundled language or the system language. */
   setLocale(value: string): void;
   toggleLaunchAtStartup(): void;
+  toggleStartHidden(): void;
   toggleBatteryTrayIcon(): void;
   toggleCloseButtonQuits(): void;
   toggleControllerNotifications(): void;
@@ -78,7 +83,10 @@ export interface SettingsPageActions {
   setIdleDisconnectTimeout(minutes: number): void;
   toggleIdleDisconnect(): void;
   toggleUsbSuspendDisconnect(): void;
+  toggleDockPowerOff(): void;
   toggleControllerPowerSaving(): void;
+  toggleSpeakerGainAuto(): void;
+  toggleHeadphonesOnly(): void;
   toggleLed(): void;
   togglePlayerLed(): void;
   toggleLightbarRestore(): void;

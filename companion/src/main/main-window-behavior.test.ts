@@ -45,9 +45,35 @@ describe('main window behavior', () => {
     expect(mainSource).toContain("ipcMain.handle('bridge:setCloseButtonQuits'");
   });
 
+  it('always shows the window even when placing it fails (#177)', () => {
+    const showWindowCentered = extractFunction('showWindowCentered');
+    expect(showWindowCentered).toContain('centerWindowInWorkArea(mainWindow.getBounds(), display.workArea)');
+    expect(showWindowCentered).not.toContain('Math.round');
+    const tryStart = showWindowCentered.indexOf('try {');
+    const catchStart = showWindowCentered.indexOf('} catch (error) {');
+    expect(tryStart).toBeGreaterThanOrEqual(0);
+    expect(showWindowCentered.indexOf('restoreMainWindowScale(false);')).toBeGreaterThan(tryStart);
+    expect(showWindowCentered.indexOf('mainWindow.setPosition(x, y, false);')).toBeLessThan(catchStart);
+    expect(showWindowCentered.indexOf('mainWindow.show();')).toBeGreaterThan(catchStart);
+    // Recentering after a scale or display change shares the int-safe clamp.
+    const applyWindowScale = extractFunction('applyWindowScale');
+    expect(applyWindowScale).toContain('clampWindowToWorkArea(');
+    expect(applyWindowScale).not.toContain('Math.round');
+  });
+
+  it('starts hidden only for the first launch; a second launch shows the window', () => {
+    expect(mainSource).toMatch(
+      /if \(!shouldStartInTray\(process\.argv, settingsStore\.get\(\)\.startHiddenEnabled\)\) \{\s*showWindowCentered\(\);/
+    );
+    expect(mainSource).toMatch(
+      /app\.on\('second-instance', \(_event, argv\) => \{\s*if \(shouldShowWindowForSecondInstance\(argv\)\) \{\s*showWindowCentered\(\);/
+    );
+    expect(mainSource).toContain("ipcMain.handle('bridge:setStartHiddenEnabled'");
+  });
+
   it('creates the window on demand and releases it after it stays hidden', () => {
     // A tray start creates no renderer; the tray Open item creates it.
-    expect(mainSource).toMatch(/if \(!shouldStartInTray\(\)\) \{\s*showWindowCentered\(\);/);
+    expect(mainSource).toMatch(/if \(!shouldStartInTray\(.*\)\) \{\s*showWindowCentered\(\);/);
     const showWindowCentered = extractFunction('showWindowCentered');
     expect(showWindowCentered).toContain('mainWindowShowPending = true;');
     expect(showWindowCentered).toContain('ensureMainWindow();');

@@ -49,6 +49,11 @@ bool bt_disconnect();
 bool bt_disconnect_with_intent(BtControllerDisconnectIntent intent);
 bool bt_expected_disconnect_pending();
 bool bt_power_off_controller();
+// Powers the controller off after it rests on a charging dock; on by default.
+void bt_set_dock_power_off_enabled(bool enabled);
+// Takes each normalized input report. Call from the main loop, not a BTstack
+// callback: it may send the power-off request.
+void bt_note_dock_input_report(uint8_t const *report, uint16_t len);
 bool bt_request_scan();
 // Wake-on-LAN: no controller link, pairing or recent incoming page.
 bool bt_wake_controllers_quiet();
@@ -94,6 +99,8 @@ void bt_set_mute_led(bool enabled);
 void bt_set_microphone_state(uint8_t volume_percent, bool muted, bool control_mute_led, bool mute_led);
 void bt_set_speaker_output_gain(uint8_t gain);
 uint8_t bt_speaker_output_gain();
+void bt_set_speaker_gain_auto(bool enabled);
+void bt_set_speaker_headphones_only(bool enabled);
 void bt_set_speaker_output_enabled(bool enabled, bool headset_plugged = false, bool force = false);
 void bt_rearm_speaker_output_route(bool headset_plugged);
 void bt_refresh_speaker_output();
@@ -142,6 +149,12 @@ void bt_note_host_lightbar_released();
 bool bt_host_lightbar_owned();
 // Updates the color a restore applies without showing it now.
 void bt_save_lightbar_color(uint8_t red, uint8_t green, uint8_t blue, uint8_t brightness_percent);
+// The brightness the bridge's own color uses; game colors are scaled by it too.
+uint8_t bt_lightbar_brightness_percent();
+// Battery level on the lightbar: a ds5::lightbar_battery::Mode value.
+void bt_set_lightbar_battery_mode(uint8_t mode);
+// The controller's latest decoded battery reading, from each input report.
+void bt_note_controller_battery(uint8_t percent, uint8_t raw_power_state);
 void bt_lightbar_loop();
 void bt_signal_strength_loop();
 void bt_inquiry_loop();

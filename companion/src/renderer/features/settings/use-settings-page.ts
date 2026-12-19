@@ -100,6 +100,9 @@ export function useSettingsPage(runtime: AppRuntime, { notifications }: Settings
     toggleLaunchAtStartup: toggle('launch-at-startup', (settings) => (
       window.bridge.setLaunchAtStartupEnabled(!settings.launchAtStartupEnabled)
     )),
+    toggleStartHidden: toggle('start-hidden', (settings) => (
+      window.bridge.setStartHiddenEnabled(!settings.startHiddenEnabled)
+    )),
     toggleBatteryTrayIcon: toggle('battery-tray-icon', (settings) => (
       window.bridge.setShowBatteryPercentTrayIcon(!settings.showBatteryPercentTrayIcon)
     )),
@@ -119,8 +122,17 @@ export function useSettingsPage(runtime: AppRuntime, { notifications }: Settings
     toggleUsbSuspendDisconnect: toggle('usb-suspend', (settings) => (
       window.bridge.setUsbSuspendDisconnectEnabled(!settings.usbSuspendDisconnectEnabled)
     )),
+    toggleDockPowerOff: toggle('dock-power-off', (settings) => (
+      window.bridge.setDockPowerOffEnabled(!settings.dockPowerOffEnabled)
+    )),
     toggleControllerPowerSaving: toggle('controller-power-saving', (settings) => (
       window.bridge.setControllerPowerSavingEnabled(!settings.controllerPowerSavingEnabled)
+    )),
+    toggleSpeakerGainAuto: toggle('speaker-gain-auto', (settings) => (
+      window.bridge.setSpeakerGainAutoEnabled(!settings.speakerGainAutoEnabled)
+    )),
+    toggleHeadphonesOnly: toggle('headphones-only', (settings) => (
+      window.bridge.setHeadphonesOnlyEnabled(!settings.headphonesOnlyEnabled)
     )),
     toggleLed: toggle('led', (settings) => window.bridge.setLedEnabled(!settings.ledEnabled)),
     togglePlayerLed: toggle('player-led', (settings) => window.bridge.setPlayerLedEnabled(!settings.playerLedEnabled)),

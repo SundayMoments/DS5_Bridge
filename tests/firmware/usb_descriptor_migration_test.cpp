@@ -1103,6 +1103,9 @@ void assert_ps_chord_starter_is_deferred_to_protect_steam_big_picture(std::files
     ) {
         throw std::runtime_error("Dynamic chord processing must report when PS/Home or Mute starters are consumed");
     }
+    if (dynamic_block.find("if (binding.starter == kChordStarterHome || binding.button == RemapHome) {") == std::string::npos) {
+        throw std::runtime_error("A chord must report PS/Home consumed when PS/Home is its target too, or the gate shows it (GitHub #166)");
+    }
 
     const std::string process_block = extract_between(
         companion_cpp,
@@ -1126,6 +1129,26 @@ void assert_ps_chord_starter_is_deferred_to_protect_steam_big_picture(std::files
         || gate_pos > dpad_guard_pos
     ) {
         throw std::runtime_error("PS/Home chord gate must run after shortcut/chord consumption and before Home+Dpad suppression");
+    }
+}
+
+// The Linux fork owns companion command and report IDs 0x60-0x6F, and tells
+// its firmware from ours by GET report 0x60 (GitHub #166).
+void assert_linux_fork_ids_stay_unallocated(std::filesystem::path const &root) {
+    const std::regex id_pattern(R"((?:#define\s+COMPANION_REPORT_\w+|Command\w+\s*=)\s+(0x[0-9A-Fa-f]{2})\b)");
+    size_t ids_seen = 0;
+    for (const char *file : {"companion.h", "companion.cpp", "bootloader_maintenance.h"}) {
+        const auto text = read_text(root / "src" / file);
+        for (std::sregex_iterator it(text.begin(), text.end(), id_pattern), end; it != end; ++it) {
+            ++ids_seen;
+            const unsigned long id = std::stoul((*it)[1].str(), nullptr, 16);
+            if (id >= 0x60 && id <= 0x6F) {
+                throw std::runtime_error("IDs 0x60-0x6F are reserved for the Linux fork (GitHub #166): " + (*it)[0].str());
+            }
+        }
+    }
+    if (ids_seen < 50) {
+        throw std::runtime_error("Linux fork ID reservation check no longer finds the companion command and report IDs");
     }
 }
 
@@ -1645,9 +1668,9 @@ void assert_companion_device_management_contract(std::filesystem::path const &ro
     const auto protocol_ts = read_text(root / "companion" / "src" / "shared" / "protocol.ts");
 
     if (
-        companion_cpp.find("constexpr uint8_t kProtocolMinor = 24;")
+        companion_cpp.find("constexpr uint8_t kProtocolMinor = 25;")
             == std::string::npos
-        || protocol_ts.find("export const PROTOCOL_MINOR = 24;")
+        || protocol_ts.find("export const PROTOCOL_MINOR = 25;")
             == std::string::npos
         || companion_cpp.find("constexpr uint8_t kAudioHapticsSessionProtocolMinor = 23;")
             == std::string::npos
@@ -2465,6 +2488,55 @@ void assert_lightbar_restore_can_be_disabled(
     }
 }
 
+void assert_dock_power_off_is_default_on_and_sent_from_the_main_loop(
+    std::filesystem::path const &root
+) {
+    const auto bt_cpp = read_text(root / "src" / "bt.cpp");
+    const auto bt_h = read_text(root / "src" / "bt.h");
+    const auto main_cpp = read_text(root / "src" / "main.cpp");
+    const auto companion_cpp = read_text(root / "src" / "companion.cpp");
+    const std::string note = extract_between(
+        bt_cpp,
+        "void bt_note_dock_input_report(",
+        "\n}\n"
+    );
+    const std::string receive = extract_between(
+        main_cpp,
+        "void on_bt_data(CHANNEL_TYPE channel, uint8_t *data, uint16_t len) {",
+        "\n}\n"
+    );
+    const std::string process = extract_between(
+        main_cpp,
+        "void __not_in_flash_func(process_controller_input_packet)(",
+        "\n}\n"
+    );
+    const std::string disconnect = extract_between(
+        bt_cpp,
+        "wake_on_lan_controller_disconnected(connection_generation);",
+        "case GAP_EVENT_RSSI_MEASUREMENT:"
+    );
+    if (
+        bt_h.find("void bt_set_dock_power_off_enabled(bool enabled);") == std::string::npos
+        || bt_cpp.find("static bool dock_power_off_enabled = true;") == std::string::npos
+        || note.find("ds5::dock_power_off::step(") == std::string::npos
+        || note.find("bt_expected_disconnect_pending()") == std::string::npos
+        || note.find("bt_power_off_controller();") == std::string::npos
+        || note.find("bt_disconnect") != std::string::npos
+        || disconnect.find("ds5::dock_power_off::reset(dock_power_off_state);") == std::string::npos
+        || process.find("bt_note_dock_input_report(controller_report, sizeof(controller_report));")
+            == std::string::npos
+        || receive.find("bt_note_dock_input_report") != std::string::npos
+        || bt_cpp.find("bt_note_dock_input_report(") != bt_cpp.rfind("bt_note_dock_input_report(")
+        || companion_cpp.find("CommandSetDockPowerOffEnabled = 0x3C") == std::string::npos
+        || companion_cpp.find("bt_set_dock_power_off_enabled(value == 1);") == std::string::npos
+        || companion_cpp.find("bt_set_dock_power_off_enabled(true);") == std::string::npos
+    ) {
+        throw std::runtime_error(
+            "Dock power-off must default on, reset on disconnect, and request power-off (not a drop) from the main loop"
+        );
+    }
+}
+
 void assert_dualsense_battery_buckets_preserve_power_state(
     std::filesystem::path const &root
 ) {
@@ -2608,6 +2680,7 @@ int main() {
         assert_mute_keyboard_chord_starter_is_deferred(source_root);
         assert_mute_keyboard_shortcut_is_typed_in_stages(source_root);
         assert_ps_chord_starter_is_deferred_to_protect_steam_big_picture(source_root);
+        assert_linux_fork_ids_stay_unallocated(source_root);
         assert_mute_button_reaches_host_only_in_normal_mode(source_root);
         assert_mic_pass_through_defaults_to_enabled(source_root);
         assert_bluetooth_pairing_and_reconnect_policy(source_root);
@@ -2622,6 +2695,7 @@ int main() {
         assert_host_rumble_passes_through_with_bounded_delivery(source_root);
         assert_companion_trigger_tests_survive_continuous_audio(source_root);
         assert_lightbar_restore_can_be_disabled(source_root);
+        assert_dock_power_off_is_default_on_and_sent_from_the_main_loop(source_root);
         assert_dualsense_battery_buckets_preserve_power_state(source_root);
         assert_bluetooth_input_is_handed_off_after_the_poll(source_root);
         assert_runtime_objects_run_from_sram(source_root);

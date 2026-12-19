@@ -9,6 +9,8 @@ import french from './locales/fr.json';
 import korean from './locales/ko.json';
 import polish from './locales/pl.json';
 import brazilianPortuguese from './locales/pt-BR.json';
+import russian from './locales/ru.json';
+import ukrainian from './locales/uk.json';
 import simplifiedChinese from './locales/zh-Hans.json';
 import { createMessageTranslator, localizeDocument } from './translator';
 import { loadedLocaleCatalog } from './catalogs';
@@ -34,7 +36,9 @@ const COMPLETE_CATALOGS = [
   french,
   polish,
   korean,
-  simplifiedChinese
+  simplifiedChinese,
+  russian,
+  ukrainian
 ] as LocaleCatalog[];
 
 describe('renderer localization', () => {

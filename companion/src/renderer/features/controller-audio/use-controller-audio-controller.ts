@@ -68,6 +68,8 @@ export function useControllerAudioController(runtime: AppRuntime, { lightbarComm
   const speakerGainLevel = Math.max(1, Math.min(7, Math.round(
     snapshot?.settings.speakerGainLevel ?? snapshot?.status?.speakerGainLevel ?? 4
   )));
+  // Auto Speaker Gain (Settings) leaves the gain to the game, as over USB.
+  const speakerGainAuto = Boolean(snapshot?.settings.speakerGainAutoEnabled);
 
   const gameStreamActive = Boolean(snapshot?.status?.hostOutputRecent);
 
@@ -431,6 +433,7 @@ export function useControllerAudioController(runtime: AppRuntime, { lightbarComm
     audioBufferLengthEditingRef,
     speakerEnabled,
     speakerGainLevel,
+    speakerGainAuto,
     gameStreamActive,
     OutputIcon,
     outputControlLabel,

@@ -6,11 +6,13 @@ function snapshot({
   state = 'connected',
   controllerConnected = true,
   personaTransition = null,
+  headsetPlugged = true,
   settings = {}
 }: {
   state?: BridgeSnapshot['state'];
   controllerConnected?: boolean;
   personaTransition?: unknown;
+  headsetPlugged?: boolean;
   settings?: Record<string, unknown>;
 } = {}): BridgeSnapshot {
   return {
@@ -24,7 +26,7 @@ function snapshot({
       firmwareVersion: '2.0.0',
       firmwareFlags: { pollingRateControl: true }
     },
-    diagnostics: { lastError: null, firmwareUpdateAvailable: null, audioStatus: { controllerStateReady: true, headsetPlugged: true } }
+    diagnostics: { lastError: null, firmwareUpdateAvailable: null, audioStatus: { controllerStateReady: true, headsetPlugged } }
   } as unknown as BridgeSnapshot;
 }
 
@@ -51,6 +53,16 @@ describe('Overview status', () => {
       signalTitle: '-24 dBm',
       powerSavingLabel: 'Off'
     });
+  });
+
+  it('names where controller audio plays', () => {
+    const output = (options: Parameters<typeof snapshot>[0]) => (
+      overviewStatus(snapshot(options), { controllerPowerSavingActive: false }).audioOutputLabel
+    );
+    expect(output({ headsetPlugged: false })).toBe('Speaker');
+    expect(output({ headsetPlugged: true, settings: { headphonesOnlyEnabled: true } })).toBe('Headphones');
+    // Headphones Only with nothing plugged in: the speaker stays off.
+    expect(output({ headsetPlugged: false, settings: { headphonesOnlyEnabled: true } })).toBe('Muted');
   });
 
   it('shows a waiting bridge, a mode switch, and an offline bridge', () => {

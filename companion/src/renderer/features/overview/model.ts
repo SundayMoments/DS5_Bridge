@@ -93,7 +93,12 @@ export function overviewStatus(
         : audioStatus?.controllerStateReady
           ? 'Controller Ready'
           : 'Waiting',
-    audioOutputLabel: connected ? (audioStatus?.headsetPlugged ? 'Headphones' : 'Speaker') : '--',
+    audioOutputLabel: !connected
+      ? '--'
+      : audioStatus?.headsetPlugged
+        ? 'Headphones'
+        // Headphones Only keeps the speaker off, so nothing plays without them.
+        : snapshot.settings.headphonesOnlyEnabled ? 'Muted' : 'Speaker',
     firmwareLabel: snapshot.status?.firmwareVersion ?? '--',
     signalLabel: signal ?? '--',
     signalTone: signal ? SIGNAL_TONES[signal] : 'idle',

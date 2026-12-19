@@ -71,6 +71,23 @@
   font-size: var(--font-size-body);
 }
 
+.lightbar-battery-panel {
+  margin-top: 24px;
+  border-top: 1px solid var(--surface-divider);
+  padding-top: 16px;
+  display: grid;
+  gap: 10px;
+}
+
+.lightbar-battery-panel > strong {
+  color: var(--text-primary);
+  font-size: var(--font-size-body);
+}
+
+.lightbar-battery-panel > .segmented-row {
+  margin-top: 0;
+}
+
 .behavior-swatches {
   grid-row: 2;
   display: flex;

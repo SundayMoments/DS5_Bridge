@@ -3,7 +3,7 @@ import type { ActiveLocale, LocaleCatalog, UiLocalePreference } from './types';
 
 export const DEFAULT_UI_LOCALE = 'en';
 export const SYSTEM_UI_LOCALE = 'system';
-export const AI_TRANSLATED_UI_LOCALES = ['es-419', 'es-ES', 'pt-BR', 'it', 'fr', 'pl', 'ko', 'zh-Hans'] as const;
+export const AI_TRANSLATED_UI_LOCALES = ['es-419', 'es-ES', 'pt-BR', 'it', 'fr', 'pl', 'ko', 'zh-Hans', 'ru', 'uk'] as const;
 
 const modules = import.meta.glob<LocaleCatalog>(['./locales/*.json', '!./locales/master.en.json'], {
   import: 'default'
@@ -29,7 +29,9 @@ const localeNames: Array<[string, string]> = [
   ['Français', 'fr'],
   ['Polski', 'pl'],
   ['한국어', 'ko'],
-  ['简体中文', 'zh-Hans']
+  ['简体中文', 'zh-Hans'],
+  ['Русский', 'ru'],
+  ['Українська', 'uk']
 ];
 const englishName = localeNames[0][0];
 // UI text is authored in English and the generated master maps every source to

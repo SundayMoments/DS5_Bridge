@@ -563,11 +563,33 @@ describe('companion protocol', () => {
     expect(report[9]).toBe(1);
   });
 
+  it('builds a charging dock power-off setting command report', () => {
+    expect(COMMAND_ID.SET_DOCK_POWER_OFF_ENABLED).toBe(0x3c);
+    const on = buildCommandReport(COMMAND_ID.SET_DOCK_POWER_OFF_ENABLED, 9, 1);
+    const off = buildCommandReport(COMMAND_ID.SET_DOCK_POWER_OFF_ENABLED, 10, 0);
+    expect([...on.slice(7, 11)]).toEqual([0x3c, 9, 1, 0]);
+    expect([...off.slice(7, 11)]).toEqual([0x3c, 10, 0, 0]);
+  });
+
   it('builds a wake-on-connect setting command report', () => {
     const report = buildCommandReport(COMMAND_ID.SET_WAKE_ON_CONNECT, 6, 1);
     expect(report[7]).toBe(COMMAND_ID.SET_WAKE_ON_CONNECT);
     expect(report[8]).toBe(6);
     expect(report[9]).toBe(1);
+  });
+
+  it('builds the speaker option command reports on their own command ids', () => {
+    expect(COMMAND_ID.SET_SPEAKER_GAIN_AUTO).toBe(0x3A);
+    expect(COMMAND_ID.SET_HEADPHONES_ONLY).toBe(0x3B);
+    const ids = Object.values(COMMAND_ID);
+    expect(ids.filter((id) => id === 0x3A || id === 0x3B)).toHaveLength(2);
+    const auto = buildCommandReport(COMMAND_ID.SET_SPEAKER_GAIN_AUTO, 8, 1);
+    expect(auto[7]).toBe(0x3A);
+    expect(auto[8]).toBe(8);
+    expect(auto[9]).toBe(1);
+    const headphonesOnly = buildCommandReport(COMMAND_ID.SET_HEADPHONES_ONLY, 9, 0);
+    expect(headphonesOnly[7]).toBe(0x3B);
+    expect(headphonesOnly[9]).toBe(0);
   });
 
   it('builds an idle disconnect timeout command report', () => {

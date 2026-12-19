@@ -7,6 +7,7 @@ export const SETTINGS_CATEGORIES = [
   { id: 'appearance', label: 'Appearance' },
   { id: 'notifications', label: 'Notifications' },
   { id: 'connection-power', label: 'Connection & Power' },
+  { id: 'audio', label: 'Audio' },
   { id: 'lights', label: 'Lights & Indicators' },
   { id: 'input', label: 'Shortcuts' },
   { id: 'pc-wake', label: 'Wake PC' },
@@ -21,6 +22,7 @@ export const SETTINGS_SECTIONS = [
   { id: 'appearance', label: 'Appearance', categories: ['appearance'] },
   { id: 'notifications', label: 'Notifications', categories: ['notifications'] },
   { id: 'connection-power', label: 'Connection & Power', categories: ['connection-power'] },
+  { id: 'audio', label: 'Audio', categories: ['audio'] },
   { id: 'lights', label: 'Lights & Indicators', categories: ['lights'] },
   { id: 'shortcuts', label: 'Shortcuts', categories: ['input'] },
   { id: 'pc-wake', label: 'Wake PC', categories: ['pc-wake'] },
@@ -36,7 +38,7 @@ export type SettingsSectionId = typeof SETTINGS_SECTIONS[number]['id'];
 
 export const SETTINGS_NAV_GROUPS = [
   { id: 'app', label: 'App', sections: ['general', 'appearance', 'notifications'] },
-  { id: 'controller', label: 'Controller & Bridge', sections: ['connection-power', 'lights', 'shortcuts'] },
+  { id: 'controller', label: 'Controller & Bridge', sections: ['connection-power', 'audio', 'lights', 'shortcuts'] },
   { id: 'system', label: 'System', sections: ['pc-wake', 'maintenance', 'about'] }
 ] as const satisfies readonly {
   readonly id: string;
@@ -50,6 +52,7 @@ export function settingsSectionForCategory(category: SettingsCategoryId) {
 
 export type SettingsSearchEntryId =
   | 'launch-startup'
+  | 'start-hidden'
   | 'language'
   | 'battery-tray'
   | 'close-button-quits'
@@ -62,7 +65,10 @@ export type SettingsSearchEntryId =
   | 'mic-mute-notifications'
   | 'idle-disconnect'
   | 'pc-sleep-disconnect'
+  | 'dock-power-off'
   | 'controller-power-saving'
+  | 'speaker-gain-auto'
+  | 'headphones-only'
   | 'pico-led'
   | 'player-slot-led'
   | 'lightbar-restore'
@@ -92,6 +98,7 @@ const CATEGORY_LABELS = new Map<SettingsCategoryId, string>(
 
 const SEARCH_ENTRIES: ReadonlyArray<Omit<SettingsSearchResult, 'categoryLabel'>> = [
   { id: 'launch-startup', label: 'Launch at Startup', category: 'app', keywords: 'windows start boot tray startup' },
+  { id: 'start-hidden', label: 'Start Hidden', category: 'app', keywords: 'tray minimized background launch window steam shell' },
   { id: 'language', label: 'Language', category: 'app', keywords: 'localization locale translation' },
   { id: 'battery-tray', label: 'Battery Tray Icon', category: 'system-tray', keywords: 'controller percentage taskbar' },
   { id: 'close-button-quits', label: 'Quit on Close', category: 'system-tray', keywords: 'exit close button window background' },
@@ -104,7 +111,10 @@ const SEARCH_ENTRIES: ReadonlyArray<Omit<SettingsSearchResult, 'categoryLabel'>>
   { id: 'mic-mute-notifications', label: 'Mic Mute', category: 'notifications', keywords: 'microphone mute button unmute' },
   { id: 'idle-disconnect', label: 'Idle Disconnect', category: 'connection-power', keywords: 'controller timeout sleep minutes' },
   { id: 'pc-sleep-disconnect', label: 'PC Sleep Disconnect', category: 'connection-power', keywords: 'usb suspend windows' },
+  { id: 'dock-power-off', label: 'Power Off on Charging Dock', category: 'connection-power', keywords: 'controller charging station cradle battery turn off' },
   { id: 'controller-power-saving', label: 'Controller Power Saving', category: 'connection-power', keywords: 'headphones haptics triggers light bar lightbar' },
+  { id: 'speaker-gain-auto', label: 'Auto Speaker Gain', category: 'audio', keywords: 'controller speaker volume gain loud quiet game automatic' },
+  { id: 'headphones-only', label: 'Headphones Only', category: 'audio', keywords: 'controller speaker headset mute silent' },
   { id: 'pico-led', label: 'Bridge LED', category: 'lights', keywords: 'pico bridge device light indicator' },
   { id: 'player-slot-led', label: 'Player LEDs', category: 'lights', keywords: 'controller player slot number indicator lights' },
   { id: 'lightbar-restore', label: 'Light Bar Restore', category: 'lights', keywords: 'lightbar color reapply games automatic' },

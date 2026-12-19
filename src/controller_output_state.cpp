@@ -501,6 +501,12 @@ void controller_output_state_set_lightbar(uint8_t red, uint8_t green, uint8_t bl
     state_data[kLightbarBlueOffset] = scale_lightbar_channel(blue, brightness);
 }
 
+void controller_output_state_copy_lightbar_color(uint8_t &red, uint8_t &green, uint8_t &blue) {
+    red = state_data[kLightbarRedOffset];
+    green = state_data[kLightbarGreenOffset];
+    blue = state_data[kLightbarBlueOffset];
+}
+
 void controller_output_state_set_player_led_enabled(bool enabled) {
     player_led_enabled = enabled;
     apply_current_player_led_policy(state_data);

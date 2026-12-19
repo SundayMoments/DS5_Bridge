@@ -58,6 +58,7 @@ export function ControllerAudioPage({
     micVolumeEditingRef,
     audioBufferLengthEditingRef,
     speakerGainLevel,
+    speakerGainAuto,
     gameStreamActive,
     OutputIcon,
     outputControlLabel,
@@ -128,18 +129,19 @@ export function ControllerAudioPage({
             </div>
           </div>
           <div className="audio-heading-actions">
-            <div className="chords-field chords-inline-field audio-speaker-gain-field">
+            <div className={`chords-field chords-inline-field audio-speaker-gain-field ${speakerGainAuto ? 'auto' : ''}`}>
               <span>Speaker Gain</span>
               <CustomSelect
                 value={speakerGainLevel}
                 options={SPEAKER_GAIN_OPTIONS}
-                disabled={!controllerControlsAvailable || !speakerVolumeSupported || pendingAction !== null}
+                disabled={speakerGainAuto || !controllerControlsAvailable || !speakerVolumeSupported || pendingAction !== null}
                 ariaLabel="Speaker gain"
+                title={speakerGainAuto ? 'Auto Speaker Gain is on in Settings' : undefined}
                 className="audio-speaker-gain-select"
                 closeOnSelect={true}
                 onChange={setSpeakerGainLevel}
                 renderValue={(_label, value) => (
-                  <span>{value}</span>
+                  <span>{speakerGainAuto ? 'Auto' : value}</span>
                 )}
                 renderOption={(label) => (
                   <span className="speaker-gain-option">

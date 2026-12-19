@@ -16,6 +16,8 @@ import {
 } from './pico-firmware-updater';
 import { DEFAULT_SETTINGS, SettingsStore } from './settings-store';
 import { fitMainWindowToWorkArea, type MainWindowPresentation } from './main-window-sizing';
+import { centerWindowInWorkArea, clampWindowToWorkArea } from './main-window-placement';
+import { START_IN_TRAY_ARG, shouldShowWindowForSecondInstance, shouldStartInTray } from './launch-visibility';
 import {
   TRAY_BATTERY_ICON_SCALE_FACTOR,
   TRAY_BATTERY_ICON_SIZE,
@@ -28,6 +30,7 @@ import type {
   ChordAssignment,
   ChordFunction,
   HostPersonaMode,
+  LightbarBatteryMode,
   MuteButtonMode,
   MuteKeyboardBehavior,
   PollingRateMode,
@@ -56,7 +59,6 @@ const APP_TRAY_ICON_PNG = path.join('assets', 'controllers', 'ds5-bridge_mark.pn
 const APP_ICON_ICO = path.join('assets', 'controllers', 'ds5-bridge_app-icon-tile.ico');
 const PICO_UNIVERSAL_FLASH_NUKE_RELATIVE_PATH = path.join('firmware', PICO_UNIVERSAL_FLASH_NUKE_FILE);
 const PICO_UNIVERSAL_FLASH_NUKE_SHA256_RELATIVE_PATH = path.join('firmware', PICO_UNIVERSAL_FLASH_NUKE_SHA256_FILE);
-const START_IN_TRAY_ARG = '--start-in-tray';
 const ALLOW_PARALLEL_AUTOMATION_INSTANCE = process.env.DS5_BRIDGE_ALLOW_PARALLEL_AUTOMATION_INSTANCE === '1';
 // Automation instances (Playwright, smoke checks) share the installed app's
 // settings, Run value and Start Menu shortcut. Registering from one would
@@ -144,12 +146,9 @@ function applyWindowScale(window: BrowserWindow, uiScalePercent: UiScalePercent,
   const { width, height, zoomFactor } = scaledWindowPresentation(uiScalePercent, workArea);
   const centerX = currentBounds.x + (currentBounds.width / 2);
   const centerY = currentBounds.y + (currentBounds.height / 2);
-  const x = recenter
-    ? Math.round(Math.max(workArea.x, Math.min(centerX - (width / 2), workArea.x + workArea.width - width)))
-    : currentBounds.x;
-  const y = recenter
-    ? Math.round(Math.max(workArea.y, Math.min(centerY - (height / 2), workArea.y + workArea.height - height)))
-    : currentBounds.y;
+  const { x, y } = recenter
+    ? clampWindowToWorkArea({ x: centerX - (width / 2), y: centerY - (height / 2) }, { width, height }, workArea)
+    : currentBounds;
 
   window.webContents.setZoomFactor(zoomFactor);
   window.setMinimumSize(width, height);
@@ -281,10 +280,6 @@ function restoreMainWindowScale(recenter: boolean): void {
 function scheduleMainWindowScaleRestore(recenter: boolean): void {
   setTimeout(() => restoreMainWindowScale(recenter), 0);
   setTimeout(() => restoreMainWindowScale(recenter), 250);
-}
-
-function shouldStartInTray(argv = process.argv): boolean {
-  return argv.includes(START_IN_TRAY_ARG);
 }
 
 function loginItemArgs(): string[] {
@@ -499,14 +494,17 @@ function showWindowCentered(): void {
   if (mainWindow.isMinimized()) {
     mainWindow.restore();
   }
-  restoreMainWindowScale(false);
+  // Opening the window outranks placing it: a throw here used to leave the
+  // app running in the tray with no way to show the window (#177).
+  try {
+    restoreMainWindowScale(false);
 
-  const display = screen.getPrimaryDisplay();
-  const windowBounds = mainWindow.getBounds();
-  const x = Math.round(display.workArea.x + (display.workArea.width - windowBounds.width) / 2);
-  const y = Math.round(display.workArea.y + (display.workArea.height - windowBounds.height) / 2);
-
-  mainWindow.setPosition(x, y, false);
+    const display = screen.getPrimaryDisplay();
+    const { x, y } = centerWindowInWorkArea(mainWindow.getBounds(), display.workArea);
+    mainWindow.setPosition(x, y, false);
+  } catch (error) {
+    console.warn('Failed to center the main window:', error);
+  }
   mainWindow.show();
   mainWindow.focus();
 }
@@ -1094,6 +1092,12 @@ function registerIpc(service: BridgeService): void {
   ));
   ipcMain.handle('bridge:setSpeakerVolume', (_event, value: number) => service.setSpeakerVolume(value));
   ipcMain.handle('bridge:setSpeakerGainLevel', (_event, value: number) => service.setSpeakerGainLevel(value));
+  ipcMain.handle('bridge:setSpeakerGainAutoEnabled', (_event, value: boolean) => (
+    service.setSpeakerGainAutoEnabled(value)
+  ));
+  ipcMain.handle('bridge:setHeadphonesOnlyEnabled', (_event, value: boolean) => (
+    service.setHeadphonesOnlyEnabled(value)
+  ));
   ipcMain.handle('bridge:selectBridge', (_event, devicePath: string | null) => service.selectBridge(devicePath));
   ipcMain.handle('bridge:refreshBridgeDevices', () => service.refreshBridgeDevices());
   ipcMain.handle('bridge:setBridgeLabel', (_event, uniqueId: string, label: string | null) => (
@@ -1131,12 +1135,18 @@ function registerIpc(service: BridgeService): void {
   ipcMain.handle('bridge:setLightbarRestoreEnabled', (_event, value: boolean) => (
     service.setLightbarRestoreEnabled(value)
   ));
+  ipcMain.handle('bridge:setLightbarBatteryMode', (_event, value: LightbarBatteryMode) => (
+    service.setLightbarBatteryMode(value)
+  ));
   ipcMain.handle('bridge:setIdleDisconnectEnabled', (_event, value: boolean) => service.setIdleDisconnectEnabled(value));
   ipcMain.handle('bridge:setIdleDisconnectTimeoutMinutes', (_event, value: number) => (
     service.setIdleDisconnectTimeoutMinutes(value)
   ));
   ipcMain.handle('bridge:setUsbSuspendDisconnectEnabled', (_event, value: boolean) => (
     service.setUsbSuspendDisconnectEnabled(value)
+  ));
+  ipcMain.handle('bridge:setDockPowerOffEnabled', (_event, value: boolean) => (
+    service.setDockPowerOffEnabled(value)
   ));
   ipcMain.handle('bridge:setWakeOnConnectEnabled', (_event, value: boolean) => (
     service.setWakeOnConnectEnabled(value)
@@ -1169,6 +1179,9 @@ function registerIpc(service: BridgeService): void {
     applyLaunchAtStartup(snapshot.settings.launchAtStartupEnabled);
     return snapshot;
   });
+  ipcMain.handle('bridge:setStartHiddenEnabled', (_event, value: boolean) => (
+    service.setStartHiddenEnabled(Boolean(value))
+  ));
   ipcMain.handle('bridge:setShowBatteryPercentTrayIcon', (_event, value: boolean) => (
     service.setShowBatteryPercentTrayIcon(Boolean(value))
   ));
@@ -1326,8 +1339,9 @@ app.whenReady().then(async () => {
   );
   registerIpc(bridgeService);
 
-  // A login (tray) start creates no renderer until the tray opens it.
-  if (!shouldStartInTray()) {
+  // A login (tray) start, or any start with Start Hidden on, creates no
+  // renderer until the tray or a second launch opens it.
+  if (!shouldStartInTray(process.argv, settingsStore.get().startHiddenEnabled)) {
     showWindowCentered();
   }
   powerMonitor.on('resume', () => scheduleMainWindowScaleRestore(true));
@@ -1358,7 +1372,7 @@ app.whenReady().then(async () => {
 });
 
 app.on('second-instance', (_event, argv) => {
-  if (!shouldStartInTray(argv)) {
+  if (shouldShowWindowForSecondInstance(argv)) {
     showWindowCentered();
   }
 });

@@ -136,10 +136,19 @@ type StatusOverrides = {
   wakeOnConnectEnabled?: boolean;
 };
 
+// Sent ahead to a bridge that is still waiting for a controller.
+const SPEAKER_SETTINGS_COMMANDS = [
+  COMMAND_ID.SET_SPEAKER_GAIN_AUTO,
+  COMMAND_ID.SET_SPEAKER_GAIN,
+  COMMAND_ID.SET_HEADPHONES_ONLY,
+  COMMAND_ID.SET_SPEAKER_VOLUME
+];
+
 const FULL_REAPPLY_COMMANDS = [
   COMMAND_ID.SET_LIGHTBAR_RESTORE_ENABLED,
   COMMAND_ID.SET_LIGHTBAR_COLOR,
   COMMAND_ID.SET_LIGHTBAR_OVERRIDE,
+  COMMAND_ID.SET_LIGHTBAR_BATTERY_MODE,
   COMMAND_ID.SET_MUTE_BUTTON_ACTION,
   COMMAND_ID.SET_RADIAL_DEADZONES,
   COMMAND_ID.SET_HAPTICS_GAIN,
@@ -149,7 +158,11 @@ const FULL_REAPPLY_COMMANDS = [
   COMMAND_ID.SET_CLASSIC_RUMBLE_GAIN,
   COMMAND_ID.SET_CLASSIC_RUMBLE_V1,
   COMMAND_ID.SET_TRIGGER_EFFECT_INTENSITY,
+  // Auto speaker gain is set before the gain level, whose route refresh then
+  // already carries the game's amp settings.
+  COMMAND_ID.SET_SPEAKER_GAIN_AUTO,
   COMMAND_ID.SET_SPEAKER_GAIN,
+  COMMAND_ID.SET_HEADPHONES_ONLY,
   COMMAND_ID.SET_SPEAKER_VOLUME,
   // The mic is enabled by default, so its mute state is set before enabling.
   COMMAND_ID.SET_MIC_VOLUME,
@@ -160,6 +173,7 @@ const FULL_REAPPLY_COMMANDS = [
   COMMAND_ID.SET_IDLE_DISCONNECT_ENABLED,
   COMMAND_ID.SET_IDLE_DISCONNECT_TIMEOUT,
   COMMAND_ID.SET_USB_SUSPEND_DISCONNECT_ENABLED,
+  COMMAND_ID.SET_DOCK_POWER_OFF_ENABLED,
   COMMAND_ID.SET_WAKE_ON_CONNECT,
   COMMAND_ID.SET_SLEEP_KEYBIND_ENABLED,
   COMMAND_ID.SET_SPEAKER_VOLUME_SHORTCUT_ENABLED,
@@ -917,14 +931,14 @@ describe('BridgeService', () => {
     expect(snapshot.diagnostics.lastError).toBeNull();
     expect(snapshot.diagnostics.firmwareUpdateAvailable).toEqual({
       currentVersion: '1.6.3',
-      availableVersion: '2.0.1'
+      availableVersion: '2.1.0'
     });
   });
 
   it('does not surface an available update for the bundled bridge firmware', async () => {
     const service = serviceFixture();
     const device = new MockHidDevice();
-    device.status = statusReport({ firmwareMajor: 2, firmwareMinor: 0, firmwarePatch: 1 });
+    device.status = statusReport({ firmwareMajor: 2, firmwareMinor: 1, firmwarePatch: 0 });
     hidMock.state.devicesList = [companionDeviceInfo()];
     hidMock.state.openDevices.set('companion-path', device);
 
@@ -932,7 +946,7 @@ describe('BridgeService', () => {
 
     const snapshot = service.getSnapshot();
     expect(snapshot.state).toBe('connected');
-    expect(snapshot.status?.firmwareVersion).toBe('2.0.1');
+    expect(snapshot.status?.firmwareVersion).toBe('2.1.0');
     expect(snapshot.diagnostics.firmwareUpdateAvailable).toBeNull();
   });
 
@@ -1510,29 +1524,108 @@ describe('BridgeService', () => {
     const device = new MockHidDevice();
     device.status = statusReport({ controllerConnected: false, settingsRevision: 10 });
     device.settingsRevision = 10;
-    device.ackReports.push(ackReport({
-      commandId: COMMAND_ID.SET_SPEAKER_VOLUME,
-      sequence: 99,
-      result: ACK_RESULT.OK,
-      settingsRevision: 11
-    }));
     hidMock.state.devicesList = [companionDeviceInfo()];
     hidMock.state.openDevices.set('companion-path', device);
 
     await poll(service);
+    // The poll sent the speaker settings ahead; the stale ACK is for what follows.
+    const settingsRevision = service.getSnapshot().diagnostics.settingsRevision;
+    device.ackReports.push(ackReport({
+      commandId: COMMAND_ID.SET_SPEAKER_VOLUME,
+      sequence: 99,
+      result: ACK_RESULT.OK,
+      settingsRevision: device.settingsRevision + 1
+    }));
 
     await expect(service.setHapticsGain(80)).rejects.toThrow('Stale companion ACK');
 
     const snapshot = service.getSnapshot();
     expect(device.sentReports.at(-1)?.[7]).toBe(COMMAND_ID.SET_HAPTICS_GAIN);
     expect(snapshot.settings.hapticsGainPercent).toBe(100);
-    expect(snapshot.diagnostics.settingsRevision).toBe(10);
+    expect(snapshot.diagnostics.settingsRevision).toBe(settingsRevision);
     expect(snapshot.diagnostics.lastAck).toMatchObject({
       commandId: COMMAND_ID.SET_SPEAKER_VOLUME,
       commandSequence: 99,
       resultCode: ACK_RESULT.OK
     });
     expect(snapshot.diagnostics.lastError).toContain('expected command 0x01 sequence');
+  });
+
+  it('sends the speaker settings to a bridge that is still waiting for a controller', async () => {
+    const service = serviceFixture({
+      speakerEnabled: true,
+      speakerVolumePercent: 70,
+      speakerGainLevel: 3,
+      speakerGainAutoEnabled: false,
+      headphonesOnlyEnabled: true
+    });
+    const device = new MockHidDevice();
+    device.status = statusReport({ controllerConnected: false, uptimeSeconds: 10 });
+    hidMock.state.devicesList = [companionDeviceInfo()];
+    hidMock.state.openDevices.set('companion-path', device);
+    const sent = () => device.sentReports.map((report) => [report[7], report[9]]);
+    const speakerSettings = [
+      [COMMAND_ID.SET_SPEAKER_GAIN_AUTO, 0],
+      [COMMAND_ID.SET_SPEAKER_GAIN, 3],
+      [COMMAND_ID.SET_HEADPHONES_ONLY, 1],
+      [COMMAND_ID.SET_SPEAKER_VOLUME, 70]
+    ];
+
+    // A bridge that just started has Headphones Only off; without this the
+    // speaker played until the full re-send that follows a controller connect.
+    await poll(service);
+    expect(sent()).toEqual(speakerSettings);
+
+    // Once per bridge session.
+    await poll(service);
+    expect(sent()).toEqual(speakerSettings);
+
+    // A lower uptime means the bridge restarted and is back at its defaults.
+    device.status = statusReport({ controllerConnected: false, uptimeSeconds: 2 });
+    await poll(service);
+    expect(sent()).toEqual([...speakerSettings, ...speakerSettings]);
+  });
+
+  it('retries speaker settings a waiting bridge rejected, a limited number of times', async () => {
+    const service = serviceFixture({ headphonesOnlyEnabled: true });
+    const device = new MockHidDevice();
+    device.status = statusReport({ controllerConnected: false });
+    hidMock.state.devicesList = [companionDeviceInfo()];
+    hidMock.state.openDevices.set('companion-path', device);
+    const sentIds = () => device.sentReports.map((report) => report[7]);
+
+    // The first command of each attempt fails, so each attempt stops there.
+    device.ackResults.push(ACK_RESULT.ERR_INVALID_VALUE, ACK_RESULT.ERR_INVALID_VALUE);
+    await poll(service);
+    await poll(service);
+    expect(sentIds()).toEqual([COMMAND_ID.SET_SPEAKER_GAIN_AUTO, COMMAND_ID.SET_SPEAKER_GAIN_AUTO]);
+
+    // The third attempt goes through, and nothing is sent after that.
+    await poll(service);
+    await poll(service);
+    expect(sentIds()).toEqual([
+      COMMAND_ID.SET_SPEAKER_GAIN_AUTO,
+      COMMAND_ID.SET_SPEAKER_GAIN_AUTO,
+      ...SPEAKER_SETTINGS_COMMANDS
+    ]);
+  });
+
+  it('stops sending speaker settings ahead after three failed attempts', async () => {
+    const service = serviceFixture({ headphonesOnlyEnabled: true });
+    const device = new MockHidDevice();
+    device.status = statusReport({ controllerConnected: false });
+    hidMock.state.devicesList = [companionDeviceInfo()];
+    hidMock.state.openDevices.set('companion-path', device);
+
+    device.ackResults.push(
+      ACK_RESULT.ERR_INVALID_VALUE,
+      ACK_RESULT.ERR_INVALID_VALUE,
+      ACK_RESULT.ERR_INVALID_VALUE
+    );
+    for (let attempt = 0; attempt < 5; attempt++) {
+      await poll(service);
+    }
+    expect(device.sentReports).toHaveLength(3);
   });
 
   it('reads why the bridge last reset once per bridge session', async () => {
@@ -1765,8 +1858,10 @@ describe('BridgeService', () => {
     hidMock.state.openDevices.set('companion-path', device);
 
     await poll(service);
-    expect(device.sentReports).toEqual([]);
+    // No caps yet: only the speaker settings a waiting bridge is sent ahead.
+    expect(device.sentReports.map((report) => report[7])).toEqual(SPEAKER_SETTINGS_COMMANDS);
 
+    device.sentReports = [];
     device.audioStatusReports = [audioStatusReport({ headsetPlugged: true })];
     await poll(service);
     expect(device.sentReports.map((report) => [report[7], report[9]])).toEqual([
@@ -1830,6 +1925,31 @@ describe('BridgeService', () => {
     expect(snapshot.settings.speakerGainLevel).toBe(6);
     expect(snapshot.status?.speakerGainLevel).toBe(6);
     expect(snapshot.settings.controllerProfiles[0]?.settings).not.toHaveProperty('speakerGainLevel');
+  });
+
+  it.each([
+    ['setSpeakerGainAutoEnabled', COMMAND_ID.SET_SPEAKER_GAIN_AUTO, 'speakerGainAutoEnabled'],
+    ['setHeadphonesOnlyEnabled', COMMAND_ID.SET_HEADPHONES_ONLY, 'headphonesOnlyEnabled']
+  ] as const)('sends and stores %s', async (method, commandId, key) => {
+    const service = serviceFixture();
+    const device = new MockHidDevice();
+    device.status = statusReport({ controllerConnected: true });
+    hidMock.state.devicesList = [companionDeviceInfo()];
+    hidMock.state.openDevices.set('companion-path', device);
+
+    await poll(service);
+    await flushReapply();
+    device.sentReports = [];
+    let snapshot = await service[method](true);
+    expect(device.sentReports.at(-1)?.[7]).toBe(commandId);
+    expect(device.sentReports.at(-1)?.[9]).toBe(1);
+    expect(snapshot.settings[key]).toBe(true);
+    expect(snapshot.settings.controllerProfiles[0]?.settings).not.toHaveProperty(key);
+
+    snapshot = await service[method](false);
+    expect(device.sentReports.at(-1)?.[7]).toBe(commandId);
+    expect(device.sentReports.at(-1)?.[9]).toBe(0);
+    expect(snapshot.settings[key]).toBe(false);
   });
 
   it('stores audio reactive haptics settings and enables firmware DSP only for bridge output passthrough', async () => {
@@ -2169,6 +2289,45 @@ describe('BridgeService', () => {
     expect(snapshot.settings.usbSuspendDisconnectEnabled).toBe(false);
   });
 
+  it('sends and stores the charging dock power-off setting, on by default', async () => {
+    const service = serviceFixture();
+    const device = new MockHidDevice();
+    device.status = statusReport({ controllerConnected: true });
+    hidMock.state.devicesList = [companionDeviceInfo()];
+    hidMock.state.openDevices.set('companion-path', device);
+
+    await poll(service);
+    await flushReapply();
+    const reapplied = device.sentReports.find((report) => report[7] === COMMAND_ID.SET_DOCK_POWER_OFF_ENABLED);
+    expect(reapplied?.[9]).toBe(1);
+
+    device.sentReports = [];
+    const snapshot = await service.setDockPowerOffEnabled(false);
+    const command = device.sentReports.at(-1);
+    expect(command?.[7]).toBe(COMMAND_ID.SET_DOCK_POWER_OFF_ENABLED);
+    expect(command?.[9]).toBe(0);
+    expect(snapshot.settings.dockPowerOffEnabled).toBe(false);
+
+    device.ackResults = [ACK_RESULT.ERR_INVALID_VALUE];
+    await expect(service.setDockPowerOffEnabled(true)).rejects.toThrow();
+    expect(service.getSnapshot().settings.dockPowerOffEnabled).toBe(false);
+  });
+
+  it('re-sends a saved charging dock power-off choice on connect', async () => {
+    const service = serviceFixture({ dockPowerOffEnabled: false });
+    const device = new MockHidDevice();
+    device.status = statusReport({ controllerConnected: true });
+    hidMock.state.devicesList = [companionDeviceInfo()];
+    hidMock.state.openDevices.set('companion-path', device);
+
+    await poll(service);
+    await flushReapply();
+
+    const reapplied = device.sentReports.filter((report) => report[7] === COMMAND_ID.SET_DOCK_POWER_OFF_ENABLED);
+    expect(reapplied).toHaveLength(1);
+    expect(reapplied[0]?.[9]).toBe(0);
+  });
+
   it('plays test speaker through the isolated DualSense Edge audio endpoint', async () => {
     const service = serviceFixture({ speakerVolumePercent: 65 });
     const device = new MockHidDevice();
@@ -2323,6 +2482,44 @@ describe('BridgeService', () => {
     expect(command?.[7]).toBe(COMMAND_ID.SET_LIGHTBAR_RESTORE_ENABLED);
     expect(command?.[9]).toBe(0);
     expect(snapshot.settings.lightbarRestoreEnabled).toBe(false);
+  });
+
+  it('sends the light bar battery mode, and Off while lighting is disabled', async () => {
+    const service = serviceFixture({ lightbarBatteryMode: 'battery-color' });
+    const device = new MockHidDevice();
+    device.status = statusReport({ controllerConnected: true });
+    hidMock.state.devicesList = [companionDeviceInfo()];
+    hidMock.state.openDevices.set('companion-path', device);
+    const batteryModes = (from: number) => device.sentReports.slice(from)
+      .filter((report) => report[7] === COMMAND_ID.SET_LIGHTBAR_BATTERY_MODE)
+      .map((report) => report[9]);
+
+    // The firmware keeps running the mode with the app closed, so every
+    // reapply restores it.
+    await poll(service);
+    await flushReapply();
+    expect(batteryModes(0)).toEqual([2]);
+
+    let mark = device.sentReports.length;
+    let snapshot = await service.setLightbarBatteryMode('low-warning');
+    expect(batteryModes(mark)).toEqual([1]);
+    expect(snapshot.settings.lightbarBatteryMode).toBe('low-warning');
+
+    // Lighting off keeps the light bar dark, warning pulse included, but the
+    // choice is remembered for when lighting comes back.
+    mark = device.sentReports.length;
+    snapshot = await service.setLightbarEnabled(false);
+    expect(batteryModes(mark)).toEqual([0]);
+    expect(snapshot.settings.lightbarBatteryMode).toBe('low-warning');
+
+    mark = device.sentReports.length;
+    await service.setLightbarEnabled(true);
+    expect(batteryModes(mark)).toEqual([1]);
+
+    mark = device.sentReports.length;
+    snapshot = await service.setLightbarBatteryMode('off');
+    expect(batteryModes(mark)).toEqual([0]);
+    expect(snapshot.settings.lightbarBatteryMode).toBe('off');
   });
 
   it('sends and stores sleep keybind settings', async () => {

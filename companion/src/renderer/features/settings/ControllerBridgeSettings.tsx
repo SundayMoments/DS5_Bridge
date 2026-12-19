@@ -47,7 +47,11 @@ export function ConnectionPowerSettings({ model, actions, matchingSettingIds }: 
   const { settings } = model;
   return <>
     <h3 className="settings-menu-section-label">Connection &amp; Power</h3>
-    <SettingsBridgeNotice model={model} ids={['idle-disconnect', 'pc-sleep-disconnect']} matchingSettingIds={matchingSettingIds} />
+    <SettingsBridgeNotice
+      model={model}
+      ids={['idle-disconnect', 'pc-sleep-disconnect', 'dock-power-off']}
+      matchingSettingIds={matchingSettingIds}
+    />
     <SearchableSetting id="idle-disconnect" matchingSettingIds={matchingSettingIds}>
       <div className="settings-menu-row">
         <div className="settings-menu-copy">
@@ -90,6 +94,15 @@ export function ConnectionPowerSettings({ model, actions, matchingSettingIds }: 
         onToggle={actions.toggleUsbSuspendDisconnect}
       />
     </SearchableSetting>
+    <SearchableSetting id="dock-power-off" matchingSettingIds={matchingSettingIds}>
+      <ToggleRow
+        label="Power Off on Charging Dock"
+        description="Turn the controller off when placed on a charging dock"
+        checked={settings.dockPowerOffEnabled}
+        disabled={!model.connected || model.busy}
+        onToggle={actions.toggleDockPowerOff}
+      />
+    </SearchableSetting>
     <SettingsGroupLabel label="Power" ids={['controller-power-saving']} matchingSettingIds={matchingSettingIds} />
     <SearchableSetting id="controller-power-saving" matchingSettingIds={matchingSettingIds}>
       <ToggleRow
@@ -99,6 +112,32 @@ export function ConnectionPowerSettings({ model, actions, matchingSettingIds }: 
         disabled={model.busy}
         highlighted={model.focusTarget === 'controller-power-saving'}
         onToggle={actions.toggleControllerPowerSaving}
+      />
+    </SearchableSetting>
+  </>;
+}
+
+export function AudioSettings({ model, actions, matchingSettingIds }: SettingsCategoryProps) {
+  const { settings } = model;
+  return <>
+    <h3 className="settings-menu-section-label">Audio</h3>
+    <SettingsBridgeNotice model={model} ids={['speaker-gain-auto', 'headphones-only']} matchingSettingIds={matchingSettingIds} />
+    <SearchableSetting id="speaker-gain-auto" matchingSettingIds={matchingSettingIds}>
+      <ToggleRow
+        label="Auto Speaker Gain"
+        description="Let games set the controller speaker level"
+        checked={settings.speakerGainAutoEnabled}
+        disabled={!model.connected || model.busy}
+        onToggle={actions.toggleSpeakerGainAuto}
+      />
+    </SearchableSetting>
+    <SearchableSetting id="headphones-only" matchingSettingIds={matchingSettingIds}>
+      <ToggleRow
+        label="Headphones Only"
+        description="Keep the controller speaker off and play audio only through headphones plugged into the controller"
+        checked={settings.headphonesOnlyEnabled}
+        disabled={!model.connected || model.busy}
+        onToggle={actions.toggleHeadphonesOnly}
       />
     </SearchableSetting>
   </>;

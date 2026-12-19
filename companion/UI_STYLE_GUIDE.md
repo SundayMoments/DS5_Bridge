@@ -85,7 +85,7 @@ Reuse these before writing new controls: `components/CustomSelect` (floating men
 
 ## Localization
 
-Copy is written in English in JSX and translated at runtime by `composition/RendererLocalization`, which rewrites text and labels in the DOM. Locales: English, Spanish (Latin America), Spanish (Spain), Portuguese (Brazil), Italian, French, Polish, Korean, and Simplified Chinese.
+Copy is written in English in JSX and translated at runtime by `composition/RendererLocalization`, which rewrites text and labels in the DOM. Locales: English, Spanish (Latin America), Spanish (Spain), Portuguese (Brazil), Italian, French, Polish, Korean, Simplified Chinese, Russian, and Ukrainian.
 
 1. Write the English string in a component under `components/`, `common/`, `composition/`, or `features/` (or `ui-themes.ts`). Every page now lives there, so all visible copy is cataloged.
 2. Run `npm run localize:extract` to update `common/localization/locales/master.en.json`.

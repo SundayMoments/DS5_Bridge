@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ComponentType, type ReactNode } from 'react';
 import {
   IconArrowLeft, IconBell, IconBulb, IconInfoCircle, IconKeyboard, IconPalette, IconPlug,
-  IconSearch, IconSettings, IconTools, IconUsb, IconX
+  IconSearch, IconSettings, IconTools, IconUsb, IconVolume, IconX
 } from '@tabler/icons-react';
 import { useLocalization } from '../../common/localization';
 import { SETTINGS_NAV_GROUPS, SETTINGS_SECTIONS, type SettingsSectionId } from './settings-navigation';
@@ -13,6 +13,7 @@ const SECTION_ICONS = {
   appearance: IconPalette,
   notifications: IconBell,
   'connection-power': IconPlug,
+  audio: IconVolume,
   lights: IconBulb,
   shortcuts: IconKeyboard,
   'pc-wake': IconUsb,

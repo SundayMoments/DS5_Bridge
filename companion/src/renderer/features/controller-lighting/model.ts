@@ -1,3 +1,4 @@
+import type { LightbarBatteryMode } from '@shared/protocol';
 import type { BridgeSnapshot } from '@shared/types';
 import { capControllerPowerSavingValue } from '../../common/controller-power-saving';
 
@@ -24,6 +25,12 @@ export const LIGHTBAR_PRESETS: Array<[string, number]> = [
   ['Low', 30],
   ['Medium', 50],
   ['High', 100]
+];
+
+export const LIGHTBAR_BATTERY_MODE_OPTIONS: Array<[string, LightbarBatteryMode]> = [
+  ['Off', 'off'],
+  ['Low Battery', 'low-warning'],
+  ['Battery Color', 'battery-color']
 ];
 
 export function snapLightbarBrightness(value: number): number {

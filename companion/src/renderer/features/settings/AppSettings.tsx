@@ -24,6 +24,15 @@ export function GeneralSettings({ model, actions, matchingSettingIds }: Settings
         onToggle={actions.toggleLaunchAtStartup}
       />
     </SearchableSetting>
+    <SearchableSetting id="start-hidden" matchingSettingIds={matchingSettingIds}>
+      <ToggleRow
+        label="Start Hidden"
+        description="Always start in the tray, not just when Windows starts"
+        checked={settings.startHiddenEnabled}
+        disabled={model.busy}
+        onToggle={actions.toggleStartHidden}
+      />
+    </SearchableSetting>
     <SearchableSetting id="language" matchingSettingIds={matchingSettingIds}>
       <div className={`settings-menu-row ${model.focusTarget === 'language' ? 'settings-menu-row-highlight' : ''}`}>
         <div className="settings-menu-copy">

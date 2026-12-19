@@ -1,7 +1,7 @@
 import { isSimplifiedChineseLocale } from './simplified-chinese-locale';
 
 /** UI languages with a bundled catalog. English is the authored source. */
-export const UI_LOCALE_IDS = ['en', 'es-419', 'es-ES', 'pt-BR', 'it', 'fr', 'pl', 'ko', 'zh-Hans'] as const;
+export const UI_LOCALE_IDS = ['en', 'es-419', 'es-ES', 'pt-BR', 'it', 'fr', 'pl', 'ko', 'zh-Hans', 'ru', 'uk'] as const;
 export type UiLocaleId = typeof UI_LOCALE_IDS[number];
 
 const LATIN_AMERICAN_SPANISH_REGIONS = new Set([

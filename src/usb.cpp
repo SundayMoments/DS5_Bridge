@@ -14,6 +14,7 @@
 
 #include "audio.h"
 #include "bt.h"
+#include "controller_output_policy.h"
 #include "host_input.h"
 #include "persona/host_persona.h"
 #include "usb.h"
@@ -517,6 +518,9 @@ extern "C" void tud_mount_cb(void) {
     usb_remote_wakeup_pending = false;
     usb_suspend_at_us = 0;
     usb_reconnect_grace_until_us = 0;
+    // A new host session starts its games afresh, as a replugged wired
+    // controller would; drop the speaker amp the last session's game set.
+    controller_output_policy_reset_host_speaker_amp();
     host_input_note_usb_mounted();
     DS5_LOG("[USB] mounted at %lu ms\n", usb_log_ms());
 }

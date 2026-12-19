@@ -17,9 +17,18 @@ bool classic_rumble_v1_enabled = false;
 bool audio_haptics_replace_requested = false;
 bool audio_haptics_replace_producer_active = false;
 uint32_t audio_haptics_replace_producer_last_frame_us = 0;
+bool speaker_gain_auto = false;
+bool headphones_only = false;
+ds5::speaker_amp::HostSpeakerAmp host_speaker_amp{};
 
 bool audio_haptics_replace_active() {
     return audio_haptics_replace_requested && audio_haptics_replace_producer_active;
+}
+
+bool host_output_writes_lightbar_color(uint8_t const *payload, uint16_t len) {
+    return payload != nullptr
+        && len > kLightbarBlueOffset
+        && (payload[kValidFlag1Offset] & kFlag1LightbarControlEnable) != 0;
 }
 
 } // namespace
@@ -235,6 +244,34 @@ bool controller_output_policy_normalize_classic_rumble_stop_payload(
     return true;
 }
 
+void controller_output_policy_set_speaker_gain_auto(bool enabled) {
+    speaker_gain_auto = enabled;
+}
+
+bool controller_output_policy_speaker_gain_auto() {
+    return speaker_gain_auto;
+}
+
+void controller_output_policy_set_headphones_only(bool enabled) {
+    headphones_only = enabled;
+}
+
+bool controller_output_policy_headphones_only() {
+    return headphones_only;
+}
+
+void controller_output_policy_note_host_speaker_amp(uint8_t const *payload, uint16_t len) {
+    (void)ds5::speaker_amp::note_host_speaker_amp(host_speaker_amp, payload, len);
+}
+
+ds5::speaker_amp::HostSpeakerAmp controller_output_policy_host_speaker_amp() {
+    return host_speaker_amp;
+}
+
+void controller_output_policy_reset_host_speaker_amp() {
+    host_speaker_amp = {};
+}
+
 bool controller_output_policy_sanitize_host_speaker_amp_payload(uint8_t *payload, uint16_t len) {
     if (payload == nullptr || len < kCommonPayloadSize) {
         return false;
@@ -242,19 +279,28 @@ bool controller_output_policy_sanitize_host_speaker_amp_payload(uint8_t *payload
 
     bool changed = false;
 
+    // The headphone volume and output path stay the bridge's in every mode:
+    // the path picks the Bluetooth stream the bridge's audio packets carry.
+    // Auto speaker gain hands the game the speaker amp, as over USB, unless
+    // Headphones Only holds the speaker at zero.
+    const bool host_owns_speaker_amp = speaker_gain_auto && !headphones_only;
+    const uint8_t owned_flag0 = static_cast<uint8_t>(
+        kFlag0HeadphoneVolumeEnable
+        | kFlag0AudioControlEnable
+        | (host_owns_speaker_amp ? 0 : kFlag0SpeakerVolumeEnable)
+    );
+    const uint8_t owned_flag1 = host_owns_speaker_amp ? 0 : kFlag1AudioControl2Enable;
     const uint8_t original_flag0 = payload[kValidFlag0Offset];
     const uint8_t original_flag1 = payload[kValidFlag1Offset];
-    const uint8_t next_flag0 = original_flag0 & static_cast<uint8_t>(~(
-        kFlag0HeadphoneVolumeEnable
-        | kFlag0SpeakerVolumeEnable
-        | kFlag0AudioControlEnable
-    ));
+    const bool host_speaker_volume = host_owns_speaker_amp
+        && (original_flag0 & kFlag0SpeakerVolumeEnable) != 0;
+    const uint8_t next_flag0 = original_flag0 & static_cast<uint8_t>(~owned_flag0);
     if (payload[kValidFlag0Offset] != next_flag0) {
         payload[kValidFlag0Offset] = next_flag0;
         changed = true;
     }
 
-    const uint8_t next_flag1 = original_flag1 & static_cast<uint8_t>(~kFlag1AudioControl2Enable);
+    const uint8_t next_flag1 = original_flag1 & static_cast<uint8_t>(~owned_flag1);
     if (payload[kValidFlag1Offset] != next_flag1) {
         payload[kValidFlag1Offset] = next_flag1;
         changed = true;
@@ -269,7 +315,7 @@ bool controller_output_policy_sanitize_host_speaker_amp_payload(uint8_t *payload
             payload[kHeadphoneVolumeOffset] = 0;
             changed = true;
         }
-        if (payload[kSpeakerVolumeOffset] != 0) {
+        if (!host_speaker_volume && payload[kSpeakerVolumeOffset] != 0) {
             payload[kSpeakerVolumeOffset] = 0;
             changed = true;
         }
@@ -280,7 +326,7 @@ bool controller_output_policy_sanitize_host_speaker_amp_payload(uint8_t *payload
             changed = true;
         }
     }
-    if (original_flag1 & kFlag1AudioControl2Enable) {
+    if (original_flag1 & owned_flag1) {
         if (payload[kAudioControl2Offset] != 0) {
             payload[kAudioControl2Offset] = 0;
             changed = true;
@@ -411,4 +457,43 @@ bool controller_output_policy_host_output_sets_lightbar(uint8_t const *payload, 
     return (flags & kFlag1LightbarControlEnable) != 0
         && (flags & kFlag1ReleaseLeds) == 0
         && (payload[kLightbarRedOffset] | payload[kLightbarGreenOffset] | payload[kLightbarBlueOffset]) != 0;
+}
+
+// The brightness setting dims a game's color the same way it dims the
+// bridge's own (GitHub #178); before, a game's color always went out at full.
+bool controller_output_policy_scale_host_lightbar_payload(
+    uint8_t *payload,
+    uint16_t len,
+    uint8_t brightness_percent
+) {
+    if (brightness_percent >= 100 || !host_output_writes_lightbar_color(payload, len)) {
+        return false;
+    }
+
+    bool changed = false;
+    for (uint8_t offset = kLightbarRedOffset; offset <= kLightbarBlueOffset; offset++) {
+        const uint8_t scaled = scaled_percent(payload[offset], brightness_percent);
+        if (payload[offset] != scaled) {
+            payload[offset] = scaled;
+            changed = true;
+        }
+    }
+    return changed;
+}
+
+bool controller_output_policy_replace_host_lightbar_color(
+    uint8_t *payload,
+    uint16_t len,
+    uint8_t red,
+    uint8_t green,
+    uint8_t blue
+) {
+    if (!host_output_writes_lightbar_color(payload, len)) {
+        return false;
+    }
+
+    payload[kLightbarRedOffset] = red;
+    payload[kLightbarGreenOffset] = green;
+    payload[kLightbarBlueOffset] = blue;
+    return true;
 }

@@ -13,7 +13,7 @@ import r2GlyphUrl from '@product-assets/glyphs/ps5-buttons-outline-white/svg/R2.
 import type { BridgeSnapshot } from '@shared/types';
 import { InlineSelect as CustomSelect } from '../../components/InlineSelect';
 import { TRIGGER_TEST_MODE_OPTIONS } from '../adaptive-triggers/model';
-import type { TriggerLabSide } from './model';
+import { triggerLabSliderRange, triggerLabVibrationHz, type TriggerLabSide } from './model';
 import { TriggerLabMeter } from './TriggerLabMeter';
 import type { TriggerLabController } from './use-trigger-lab-controller';
 
@@ -71,6 +71,9 @@ export function TriggerLabCard({
     || triggerTestLocked
     || adaptiveTriggerOutputActive
     || Boolean(snapshot.status?.testAdaptiveTriggersBusy);
+  // Vibration has no wall: the firmware turns that value into the vibration frequency.
+  const vibration = draft.mode === 'vibration';
+  const wallRange = triggerLabSliderRange(draft.mode, 'wallPercent', draft.startPercent);
 
   return (
     <section className="feature-card trigger-lab-card trigger-lab-trigger-card" key={side}>
@@ -188,26 +191,31 @@ export function TriggerLabCard({
           <TriggerLabMeter
             label={`${label} start`}
             value={draft.startPercent}
+            range={triggerLabSliderRange(draft.mode, 'startPercent')}
             onChange={(value) => setTriggerLabPercent(side, 'startPercent', value)}
             onCommit={(value) => commitTriggerLabPercent(side, 'startPercent', value)}
           />
           <strong>{draft.startPercent}%</strong>
         </div>
         <div className="trigger-lab-meter-row">
-          <span>Wall</span>
+          <span>{vibration ? 'Frequency' : 'Wall'}</span>
           <TriggerLabMeter
-            label={`${label} wall`}
+            label={vibration ? `${label} frequency` : `${label} wall`}
             value={draft.wallPercent}
+            range={wallRange}
             onChange={(value) => setTriggerLabPercent(side, 'wallPercent', value)}
             onCommit={(value) => commitTriggerLabPercent(side, 'wallPercent', value)}
           />
-          <strong>{draft.wallPercent}%</strong>
+          <strong>
+            {!wallRange ? '—' : vibration ? `${triggerLabVibrationHz(draft.wallPercent)} Hz` : `${draft.wallPercent}%`}
+          </strong>
         </div>
         <div className="trigger-lab-meter-row">
           <span>Force</span>
           <TriggerLabMeter
             label={`${label} force`}
             value={draft.forcePercent}
+            range={triggerLabSliderRange(draft.mode, 'forcePercent')}
             onChange={(value) => setTriggerLabPercent(side, 'forcePercent', value)}
             onCommit={(value) => commitTriggerLabPercent(side, 'forcePercent', value)}
           />
