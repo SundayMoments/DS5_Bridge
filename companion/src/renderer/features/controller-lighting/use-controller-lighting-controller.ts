@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { LightbarBatteryMode } from '@shared/protocol';
 import type { BridgeSnapshot } from '@shared/types';
 import type { AppRuntime } from '../../composition/app-runtime';
 import {
@@ -27,6 +28,7 @@ export function useControllerLightingController(runtime: AppRuntime) {
   const lightbarSupported = Boolean(snapshot?.status?.firmwareFlags.lightbarControl);
   const lightbarOverrideSupported = Boolean(snapshot?.status?.firmwareFlags.lightbarOverrideControl);
   const lightbarEnabled = Boolean(snapshot?.settings.lightbarEnabled);
+  const lightbarBatteryMode: LightbarBatteryMode = snapshot?.settings.lightbarBatteryMode ?? 'off';
   const controllerPowerSavingActive = controllerPowerSavingActiveFromSnapshot(snapshot);
   const percentSliderMax = controllerPowerSavingActive ? CONTROLLER_POWER_SAVING_CAP_PERCENT : 100;
   const [lightbarColor, setLightbarColor] = useState('#ffff00');
@@ -215,6 +217,11 @@ export function useControllerLightingController(runtime: AppRuntime) {
     ));
   }
 
+  function setLightbarBatteryMode(mode: LightbarBatteryMode) {
+    if (!snapshot || mode === lightbarBatteryMode) return;
+    void runAction('lightbar-battery-mode', () => window.bridge.setLightbarBatteryMode(mode));
+  }
+
   return {
     lightbarSupported,
     lightbarOverrideSupported,
@@ -232,6 +239,7 @@ export function useControllerLightingController(runtime: AppRuntime) {
     customColorPickerRef,
     lightbarStateActive,
     lightbarStateLabel,
+    lightbarBatteryMode,
     normalizedLightbarColor,
     customSwatchColor,
     customSwatchSelected,
@@ -246,6 +254,7 @@ export function useControllerLightingController(runtime: AppRuntime) {
     setLightbarPreset,
     toggleLightbarEnabled,
     toggleLightbarOverride,
+    setLightbarBatteryMode,
     syncSnapshot
   };
 }

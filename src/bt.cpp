@@ -20,7 +20,9 @@
 #include "controller_output_policy.h"
 #include "controller_output_rumble_state.h"
 #include "controller_output_state.h"
+#include "dock_power_off_policy.h"
 #include "dualsense_output.h"
+#include "lightbar_battery_indicator.h"
 #include "output_scheduler.h"
 #include "trigger_motor_power.h"
 #ifdef ENABLE_COMPANION
@@ -524,6 +526,9 @@ static __attribute__((noinline, noclone, optimize("O2"))) void __not_in_flash_fu
 static critical_section_t queue_lock;
 uint64_t inactive_time = 0; // Tracks long controller inactivity without 32-bit timer wrap.
 static uint16_t idle_disconnect_timeout_minutes = DEFAULT_IDLE_DISCONNECT_TIMEOUT_MINUTES;
+// On without the app, which only re-sends the user's choice on connect.
+static bool dock_power_off_enabled = true;
+static ds5::dock_power_off::State dock_power_off_state{};
 static uint8_t saved_lightbar_red = 0xff;
 static uint8_t saved_lightbar_green = 0xd7;
 static uint8_t saved_lightbar_blue = 0x00;
@@ -535,6 +540,20 @@ static uint32_t lightbar_restore_at_us = 0;
 // The game set a visible lightbar color this connection and has not since
 // released or blanked it. Routine settings refreshes then only save a color.
 static bool host_lightbar_owned = false;
+// The lightbar shows the bridge's own color, not one a game set or blanked.
+static bool own_lightbar_shown = false;
+// Battery level on the lightbar. The mode comes from the app and outlives
+// controller sessions; the reading comes from each input report.
+static ds5::lightbar_battery::Mode lightbar_battery_mode = ds5::lightbar_battery::Mode::Off;
+static uint8_t controller_battery_percent = ds5::dualsense_battery::kUnknownPercent;
+static uint8_t controller_battery_power_state = ds5::dualsense_battery::kPowerDischarging;
+static uint8_t lightbar_battery_color_percent = ds5::dualsense_battery::kUnknownPercent;
+static uint32_t lightbar_battery_color_shown_us = 0;
+static bool low_battery_pulse_active = false;
+static bool low_battery_pulse_step_sent = false;
+static uint32_t low_battery_pulse_started_us = 0;
+static uint32_t low_battery_pulse_step = 0;
+static ds5::lightbar_battery::Color low_battery_pulse_color{};
 static uint8_t state_report_seq = 0;
 static bool edge_profile_switching_blocked = false;
 static bool edge_profile_switching_mode_applied = false;
@@ -592,6 +611,12 @@ static void reset_controller_output_session_locked() {
     lightbar_restore_pending = false;
     lightbar_restore_at_us = 0;
     host_lightbar_owned = false;
+    own_lightbar_shown = false;
+    controller_battery_percent = ds5::dualsense_battery::kUnknownPercent;
+    controller_battery_power_state = ds5::dualsense_battery::kPowerDischarging;
+    lightbar_battery_color_percent = ds5::dualsense_battery::kUnknownPercent;
+    low_battery_pulse_active = false;
+    low_battery_pulse_step_sent = false;
 }
 
 static bool output_pending_locked() {
@@ -2131,20 +2156,28 @@ void bt_reset_adaptive_triggers() {
     bt_set_adaptive_trigger_effect(0, 0);
 }
 
-void bt_set_lightbar_color(uint8_t red, uint8_t green, uint8_t blue, uint8_t brightness_percent) {
-    saved_lightbar_red = red;
-    saved_lightbar_green = green;
-    saved_lightbar_blue = blue;
-    saved_lightbar_brightness = brightness_percent > 100 ? 100 : brightness_percent;
-    lightbar_restore_pending = false;
-    audio_set_lightbar_state(
-        saved_lightbar_red,
-        saved_lightbar_green,
-        saved_lightbar_blue,
-        saved_lightbar_brightness
+// The saved color, or the charge color standing in for it in Battery color mode.
+static ds5::lightbar_battery::Color own_lightbar_color() {
+    return ds5::lightbar_battery::own_color(
+        lightbar_battery_mode,
+        controller_battery_percent,
+        {saved_lightbar_red, saved_lightbar_green, saved_lightbar_blue}
     );
+}
+
+// Out of line: every caller is rare, and this file's code all lives in SRAM.
+static __attribute__((noinline)) void show_own_lightbar_color() {
+    const ds5::lightbar_battery::Color color = own_lightbar_color();
+    lightbar_battery_color_percent = controller_battery_percent;
+    lightbar_battery_color_shown_us = time_us_32();
+    audio_set_lightbar_state(color.red, color.green, color.blue, saved_lightbar_brightness);
 
     if (hid_interrupt_cid == 0) {
+        return;
+    }
+    own_lightbar_shown = true;
+    // The low-battery pulse covers the lightbar and shows this color when it ends.
+    if (low_battery_pulse_active) {
         return;
     }
 
@@ -2154,10 +2187,23 @@ void bt_set_lightbar_color(uint8_t red, uint8_t green, uint8_t blue, uint8_t bri
     // Off, the host's pattern, or player 1 until the host sets one.
     controller_output_state_copy_player_led_report(report + 3, DS_OUTPUT_REPORT_COMMON_SIZE);
     report[3 + OUTPUT_PAYLOAD_LED_BRIGHTNESS_OFFSET] = 0x01;
-    report[3 + 44] = scale_lightbar_channel(saved_lightbar_red, saved_lightbar_brightness);
-    report[3 + 45] = scale_lightbar_channel(saved_lightbar_green, saved_lightbar_brightness);
-    report[3 + 46] = scale_lightbar_channel(saved_lightbar_blue, saved_lightbar_brightness);
+    report[3 + 44] = scale_lightbar_channel(color.red, saved_lightbar_brightness);
+    report[3 + 45] = scale_lightbar_channel(color.green, saved_lightbar_brightness);
+    report[3 + 46] = scale_lightbar_channel(color.blue, saved_lightbar_brightness);
     bt_write(report, sizeof(report));
+}
+
+void bt_set_lightbar_color(uint8_t red, uint8_t green, uint8_t blue, uint8_t brightness_percent) {
+    saved_lightbar_red = red;
+    saved_lightbar_green = green;
+    saved_lightbar_blue = blue;
+    saved_lightbar_brightness = brightness_percent > 100 ? 100 : brightness_percent;
+    lightbar_restore_pending = false;
+    show_own_lightbar_color();
+}
+
+uint8_t bt_lightbar_brightness_percent() {
+    return saved_lightbar_brightness;
 }
 
 void bt_set_player_led_enabled(bool enabled) {
@@ -2211,26 +2257,26 @@ void bt_set_microphone_state(uint8_t volume_percent, bool muted, bool control_mu
     bt_write(report, sizeof(report));
 }
 
-static void send_speaker_output_state(bool enabled, bool headset_plugged) {
+static void send_speaker_output_state(bool enabled, bool headset_plugged, bool headset_primer = false) {
+    using ds5::speaker_amp::SpeakerRoute;
     uint8_t report[DS_OUTPUT_REPORT_BT_SIZE];
     init_state_report(report);
-    report[3] = DS_OUTPUT_VALID_FLAG0_AUDIO_CONTROL_ENABLE;
-
-    if (enabled) {
-        if (headset_plugged) {
-            report[3] |= DS_OUTPUT_VALID_FLAG0_HEADPHONE_VOLUME_ENABLE;
-            report[3 + OUTPUT_PAYLOAD_HEADPHONE_VOLUME_OFFSET] = DS_OUTPUT_HEADPHONE_VOLUME_MAX;
-            report[3 + OUTPUT_PAYLOAD_AUDIO_CONTROL_OFFSET] = DS_OUTPUT_AUDIO_FLAGS_OUTPUT_PATH_HEADPHONES;
-        } else {
-            report[3] |= DS_OUTPUT_VALID_FLAG0_SPEAKER_VOLUME_ENABLE;
-            report[3 + 1] = DS_OUTPUT_VALID_FLAG1_AUDIO_CONTROL2_ENABLE;
-            report[3 + OUTPUT_PAYLOAD_SPEAKER_VOLUME_OFFSET] = DS_OUTPUT_SPEAKER_VOLUME_MAX;
-            report[3 + OUTPUT_PAYLOAD_AUDIO_CONTROL_OFFSET] = DS_OUTPUT_AUDIO_FLAGS_OUTPUT_PATH_SPEAKER;
-            report[3 + OUTPUT_PAYLOAD_AUDIO_CONTROL2_OFFSET] = speaker_output_gain;
-        }
-    } else {
-        report[3 + OUTPUT_PAYLOAD_AUDIO_CONTROL_OFFSET] = DS_OUTPUT_AUDIO_FLAGS_OUTPUT_PATH_HEADPHONES;
-    }
+    const SpeakerRoute route = !enabled
+        ? SpeakerRoute::Closed
+        : headset_plugged
+            ? SpeakerRoute::Headphones
+            : headset_primer ? SpeakerRoute::HeadphonesPrimer : SpeakerRoute::Speaker;
+    ds5::speaker_amp::render_speaker_route(
+        report + 3,
+        sizeof(report) - 3,
+        route,
+        {
+            .gain_auto = controller_output_policy_speaker_gain_auto(),
+            .manual_gain = speaker_output_gain,
+            .headphones_only = controller_output_policy_headphones_only(),
+        },
+        controller_output_policy_host_speaker_amp()
+    );
     bt_write(report, sizeof(report));
 }
 
@@ -2250,6 +2296,22 @@ void bt_set_speaker_output_gain(uint8_t gain) {
 
 uint8_t bt_speaker_output_gain() {
     return speaker_output_gain;
+}
+
+void bt_set_speaker_gain_auto(bool enabled) {
+    const bool changed = controller_output_policy_speaker_gain_auto() != enabled;
+    controller_output_policy_set_speaker_gain_auto(enabled);
+    if (changed) {
+        bt_refresh_speaker_output();
+    }
+}
+
+void bt_set_speaker_headphones_only(bool enabled) {
+    const bool changed = controller_output_policy_headphones_only() != enabled;
+    controller_output_policy_set_headphones_only(enabled);
+    if (changed) {
+        bt_refresh_speaker_output();
+    }
 }
 
 void bt_set_speaker_output_enabled(bool enabled, bool headset_plugged, bool force) {
@@ -2276,7 +2338,7 @@ void bt_rearm_speaker_output_route(bool headset_plugged) {
     }
 
     if (headset_plugged) {
-        send_speaker_output_state(true, false);
+        send_speaker_output_state(true, false, true);
     }
     speaker_output_enabled = true;
     speaker_output_headset_route = headset_plugged;
@@ -2314,6 +2376,7 @@ void bt_schedule_lightbar_restore(uint32_t delay_ms) {
 
 void bt_note_host_lightbar_set() {
     host_lightbar_owned = true;
+    own_lightbar_shown = false;
     // A restore scheduled when the game blanked the lightbar is stale once the
     // game sets a new color; firing it would overwrite that color.
     lightbar_restore_pending = false;
@@ -2321,6 +2384,7 @@ void bt_note_host_lightbar_set() {
 
 void bt_note_host_lightbar_released() {
     host_lightbar_owned = false;
+    own_lightbar_shown = false;
 }
 
 bool bt_host_lightbar_owned() {
@@ -2334,12 +2398,129 @@ void bt_save_lightbar_color(uint8_t red, uint8_t green, uint8_t blue, uint8_t br
     saved_lightbar_brightness = brightness_percent > 100 ? 100 : brightness_percent;
 }
 
-void bt_lightbar_loop() {
-    if (!lightbar_restore_enabled || !lightbar_restore_pending || hid_interrupt_cid == 0) {
+void bt_set_lightbar_battery_mode(uint8_t mode) {
+    if (!ds5::lightbar_battery::mode_valid(mode)) {
+        return;
+    }
+    const auto next_mode = static_cast<ds5::lightbar_battery::Mode>(mode);
+    const bool own_color_changes =
+        (next_mode == ds5::lightbar_battery::Mode::BatteryColor)
+        != (lightbar_battery_mode == ds5::lightbar_battery::Mode::BatteryColor);
+    lightbar_battery_mode = next_mode;
+    // A game's color stays; the new own color shows on the next restore.
+    if (own_color_changes && own_lightbar_shown) {
+        show_own_lightbar_color();
+    }
+}
+
+void bt_note_controller_battery(uint8_t percent, uint8_t raw_power_state) {
+    controller_battery_percent = percent;
+    controller_battery_power_state = raw_power_state;
+}
+
+// Pulse steps ride the coalesced state slot: the scheduler sends it only when
+// no audio carrier and no urgent report wants the link, and a newer step
+// replaces an unsent one, so steps never queue up behind audio or haptics.
+static __attribute__((noinline)) void queue_lightbar_state(ds5::lightbar_battery::Color color) {
+    uint8_t report[DS_OUTPUT_REPORT_BT_SIZE];
+    init_state_report(report);
+    if (ds5::lightbar_battery::render_lightbar_payload(report + 3, DS_OUTPUT_REPORT_COMMON_SIZE, color)) {
+        (void)enqueue_state_output(report, sizeof(report), OutputReasonStateOnly);
+    }
+}
+
+static __attribute__((noinline)) ds5::lightbar_battery::Color current_low_battery_pulse_color(
+    uint32_t now,
+    uint32_t &step
+) {
+    step = ds5::lightbar_battery::pulse_step(now - low_battery_pulse_started_us);
+    return ds5::lightbar_battery::pulse_color(step, saved_lightbar_brightness);
+}
+
+// A game report that writes the lightbar carries the pulse instead of its own
+// color, so the two never alternate; that report also delivers this step.
+static void apply_low_battery_pulse_to_host_payload(uint8_t *payload, uint16_t payload_len) {
+    if (!low_battery_pulse_active) {
+        return;
+    }
+    uint32_t step = 0;
+    const ds5::lightbar_battery::Color color = current_low_battery_pulse_color(time_us_32(), step);
+    if (controller_output_policy_replace_host_lightbar_color(payload, payload_len, color.red, color.green, color.blue)) {
+        low_battery_pulse_step = step;
+        low_battery_pulse_step_sent = true;
+        low_battery_pulse_color = color;
+    }
+}
+
+static void service_lightbar_battery(uint32_t now) {
+    using namespace ds5::lightbar_battery;
+    if (
+        lightbar_battery_mode == Mode::BatteryColor
+        && battery_color_refresh_due(
+            lightbar_battery_color_percent,
+            controller_battery_percent,
+            now - lightbar_battery_color_shown_us
+        )
+    ) {
+        if (own_lightbar_shown && !lightbar_restore_pending) {
+            show_own_lightbar_color();
+        } else {
+            // A game's color or the connect flash is showing; the restore
+            // picks up the new charge.
+            lightbar_battery_color_percent = controller_battery_percent;
+            lightbar_battery_color_shown_us = now;
+        }
+    }
+
+    const bool warn = next_low_battery_warning(
+        lightbar_battery_mode,
+        low_battery_pulse_active,
+        controller_battery_percent,
+        controller_battery_power_state
+    );
+    if (warn != low_battery_pulse_active) {
+        low_battery_pulse_active = warn;
+        low_battery_pulse_step_sent = false;
+        low_battery_pulse_started_us = now;
+        if (!warn) {
+            // Hand back whatever the pulse covered: the game's color, the
+            // bridge's own, or a lightbar the game blanked.
+            Color covered{};
+            controller_output_state_copy_lightbar_color(covered.red, covered.green, covered.blue);
+            queue_lightbar_state(covered);
+            return;
+        }
+    }
+    if (!low_battery_pulse_active) {
         return;
     }
 
-    if (static_cast<int32_t>(time_us_32() - lightbar_restore_at_us) < 0) {
+    uint32_t step = 0;
+    const Color color = current_low_battery_pulse_color(now, step);
+    if (low_battery_pulse_step_sent && step == low_battery_pulse_step) {
+        return;
+    }
+    const bool changed = !low_battery_pulse_step_sent || color != low_battery_pulse_color;
+    low_battery_pulse_step = step;
+    low_battery_pulse_step_sent = true;
+    low_battery_pulse_color = color;
+    if (changed) {
+        queue_lightbar_state(color);
+    }
+}
+
+void bt_lightbar_loop() {
+    if (hid_interrupt_cid == 0) {
+        return;
+    }
+    const uint32_t now = time_us_32();
+    service_lightbar_battery(now);
+
+    if (!lightbar_restore_enabled || !lightbar_restore_pending) {
+        return;
+    }
+
+    if (static_cast<int32_t>(now - lightbar_restore_at_us) < 0) {
         return;
     }
 
@@ -2466,6 +2647,29 @@ bool bt_power_off_controller() {
     }
     controller_disconnect_intent = BtControllerDisconnectIntentSleep;
     return true;
+}
+
+void bt_set_dock_power_off_enabled(bool enabled) {
+    // The app re-sends this on every connect. Only turning it off resets the
+    // placement (at the next report), so a re-send never re-arms a request.
+    dock_power_off_enabled = enabled;
+}
+
+void bt_note_dock_input_report(uint8_t const *report, uint16_t len) {
+    const bool request = ds5::dock_power_off::step(
+        dock_power_off_state,
+        dock_power_off_enabled,
+        ds5::dock_power_off::report_docked(report, len),
+        time_us_32()
+    );
+    // A sleep or idle disconnect already under way is left to finish. The
+    // controller is asked to power off rather than dropped: a dropped
+    // controller can reconnect while it still sits on the dock.
+    if (!request || bt_expected_disconnect_pending()) {
+        return;
+    }
+    DS5_LOG("[L2CAP] Controller docked; requesting power off\n");
+    (void)bt_power_off_controller();
 }
 
 bool bt_request_scan() {
@@ -3731,6 +3935,7 @@ static void hci_packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *p
             acl_handle = HCI_CON_HANDLE_INVALID;
             reset_connection_session();
             reset_signal_strength_session();
+            ds5::dock_power_off::reset(dock_power_off_state);
             hid_control_cid = 0;
             hid_interrupt_cid = 0;
             hid_control_pending_cid = 0;
@@ -5469,6 +5674,7 @@ bool bt_write_classified_output(uint8_t *data, uint16_t len) {
         audio_haptics_session_active()
     );
     apply_player_led_policy_to_payload(payload, payload_len);
+    apply_low_battery_pulse_to_host_payload(payload, payload_len);
 
     uint8_t trace_critical_depth = 0;
     uint8_t trace_audio_depth = 0;

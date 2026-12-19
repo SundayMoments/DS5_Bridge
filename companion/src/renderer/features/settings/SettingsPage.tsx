@@ -1,7 +1,7 @@
 import { useLayoutEffect, type ComponentType } from 'react';
 import { useScrollContextEdges } from '../../common/use-scroll-context-edges';
 import { AppearanceSettings, GeneralSettings, NotificationSettings, SystemTraySettings } from './AppSettings';
-import { ConnectionPowerSettings, LightsSettings, ShortcutSettings } from './ControllerBridgeSettings';
+import { AudioSettings, ConnectionPowerSettings, LightsSettings, ShortcutSettings } from './ControllerBridgeSettings';
 import { AboutSettings, FirmwareSettings } from './SystemSettings';
 import { WakePcSettings } from './WakePcSettings';
 import type { SettingsCategoryProps } from './SettingsCategoryContentSupport';
@@ -18,6 +18,7 @@ const CATEGORY_CONTENT: Record<SettingsCategoryId, ComponentType<SettingsCategor
   appearance: AppearanceSettings,
   notifications: NotificationSettings,
   'connection-power': ConnectionPowerSettings,
+  audio: AudioSettings,
   lights: LightsSettings,
   input: ShortcutSettings,
   'pc-wake': WakePcSettings,

@@ -343,6 +343,36 @@ describe('SettingsStore', () => {
     expect(new SettingsStore(userDataPath).get().closeButtonQuits).toBe(true);
   });
 
+  it('defaults Start Hidden off, including for settings saved before it existed', () => {
+    expect(DEFAULT_SETTINGS.startHiddenEnabled).toBe(false);
+    expect(new SettingsStore(tempUserDataPath()).get().startHiddenEnabled).toBe(false);
+
+    const legacyPath = tempUserDataPath();
+    writeFileSync(path.join(legacyPath, 'settings.json'), JSON.stringify({
+      settingsSchemaVersion: CURRENT_SETTINGS_SCHEMA_VERSION,
+      launchAtStartupEnabled: true,
+      closeButtonQuits: true
+    }), 'utf8');
+    const legacy = new SettingsStore(legacyPath).get();
+    expect(legacy.startHiddenEnabled).toBe(false);
+    expect(legacy.launchAtStartupEnabled).toBe(true);
+
+    const invalidPath = tempUserDataPath();
+    writeFileSync(path.join(invalidPath, 'settings.json'), JSON.stringify({ startHiddenEnabled: 'yes' }), 'utf8');
+    expect(new SettingsStore(invalidPath).get().startHiddenEnabled).toBe(false);
+  });
+
+  it('persists Start Hidden', () => {
+    const userDataPath = tempUserDataPath();
+    const store = new SettingsStore(userDataPath);
+
+    expect(store.update({ startHiddenEnabled: true }).startHiddenEnabled).toBe(true);
+    expect(persistedSettings(userDataPath).startHiddenEnabled).toBe(true);
+    expect(new SettingsStore(userDataPath).get().startHiddenEnabled).toBe(true);
+    expect(store.update({ startHiddenEnabled: false }).startHiddenEnabled).toBe(false);
+    expect(new SettingsStore(userDataPath).get().startHiddenEnabled).toBe(false);
+  });
+
   it('normalizes and persists audio interleave settings', () => {
     const userDataPath = tempUserDataPath();
     const store = new SettingsStore(userDataPath);
@@ -598,6 +628,20 @@ describe('SettingsStore', () => {
     expect(persistedSettings(userDataPath).speakerGainLevel).toBe(6);
   });
 
+  it('keeps the speaker options off by default and out of controller profiles', () => {
+    const userDataPath = tempUserDataPath();
+    const store = new SettingsStore(userDataPath);
+    expect(store.get()).toMatchObject({ speakerGainAutoEnabled: false, headphonesOnlyEnabled: false });
+
+    const updated = store.update({ speakerGainAutoEnabled: true, headphonesOnlyEnabled: true });
+
+    expect(updated).toMatchObject({ speakerGainAutoEnabled: true, headphonesOnlyEnabled: true });
+    expect(updated.controllerProfiles[0]?.settings).not.toHaveProperty('speakerGainAutoEnabled');
+    expect(updated.controllerProfiles[0]?.settings).not.toHaveProperty('headphonesOnlyEnabled');
+    expect(new SettingsStore(userDataPath).get()).toMatchObject({ speakerGainAutoEnabled: true, headphonesOnlyEnabled: true });
+    expect(store.restoreDefaults()).toMatchObject({ speakerGainAutoEnabled: false, headphonesOnlyEnabled: false });
+  });
+
   it('persists automatic lightbar restore as a global setting', () => {
     const userDataPath = tempUserDataPath();
     const store = new SettingsStore(userDataPath);
@@ -608,6 +652,47 @@ describe('SettingsStore', () => {
     expect(updated.controllerProfiles[0]?.settings).not.toHaveProperty('lightbarRestoreEnabled');
     expect(persistedSettings(userDataPath).lightbarRestoreEnabled).toBe(false);
     expect(new SettingsStore(userDataPath).get().lightbarRestoreEnabled).toBe(false);
+  });
+
+  it('defaults charging dock power-off on and persists turning it off', () => {
+    const userDataPath = tempUserDataPath();
+    const store = new SettingsStore(userDataPath);
+    expect(store.get().dockPowerOffEnabled).toBe(true);
+
+    const updated = store.update({ dockPowerOffEnabled: false });
+
+    expect(updated.dockPowerOffEnabled).toBe(false);
+    expect(updated.controllerProfiles[0]?.settings).not.toHaveProperty('dockPowerOffEnabled');
+    expect(persistedSettings(userDataPath).dockPowerOffEnabled).toBe(false);
+    expect(new SettingsStore(userDataPath).get().dockPowerOffEnabled).toBe(false);
+  });
+
+  it('turns charging dock power-off on for settings saved without it', () => {
+    const userDataPath = tempUserDataPath();
+    writeFileSync(path.join(userDataPath, 'settings.json'), JSON.stringify({
+      idleDisconnectEnabled: false,
+      dockPowerOffEnabled: 'no'
+    }), 'utf8');
+
+    const settings = new SettingsStore(userDataPath).get();
+
+    expect(settings.idleDisconnectEnabled).toBe(false);
+    expect(settings.dockPowerOffEnabled).toBe(true);
+  });
+
+  it('defaults the light bar battery mode off and persists valid modes only', () => {
+    const userDataPath = tempUserDataPath();
+    const store = new SettingsStore(userDataPath);
+    expect(store.get().lightbarBatteryMode).toBe('off');
+
+    const updated = store.update({ lightbarBatteryMode: 'battery-color' });
+    expect(updated.lightbarBatteryMode).toBe('battery-color');
+    expect(updated.controllerProfiles[0]?.settings).not.toHaveProperty('lightbarBatteryMode');
+    expect(persistedSettings(userDataPath).lightbarBatteryMode).toBe('battery-color');
+    expect(new SettingsStore(userDataPath).get().lightbarBatteryMode).toBe('battery-color');
+
+    const rejected = store.update({ lightbarBatteryMode: 'rainbow' as never });
+    expect(rejected.lightbarBatteryMode).toBe('off');
   });
 
   it('clamps haptics buffer length to the firmware-safe range', () => {
@@ -688,6 +773,8 @@ describe('SettingsStore', () => {
       lightbarColor: '#golden',
       speakerVolumePercent: 999,
       speakerGainLevel: 99,
+      speakerGainAutoEnabled: 'yes',
+      headphonesOnlyEnabled: 1,
       idleDisconnectTimeoutMinutes: -10,
       controllerProfiles: [{
         id: DEFAULT_CONTROLLER_PROFILE_ID,
@@ -714,6 +801,8 @@ describe('SettingsStore', () => {
     expect(settings.lightbarColor).toBe(DEFAULT_SETTINGS.lightbarColor);
     expect(settings.speakerVolumePercent).toBe(100);
     expect(settings.speakerGainLevel).toBe(7);
+    expect(settings.speakerGainAutoEnabled).toBe(false);
+    expect(settings.headphonesOnlyEnabled).toBe(false);
     expect(settings.idleDisconnectTimeoutMinutes).toBe(1);
     expect(settings.controllerProfiles[0]?.name).toBe('Default');
     expect(settings.controllerProfiles[0]?.settings.speakerVolumePercent).toBe(100);
@@ -808,6 +897,7 @@ describe('SettingsStore', () => {
     expect(normalizeUiLocalePreference('system')).toBe('system');
     expect(normalizeUiLocalePreference('zh-CN')).toBe('zh-Hans');
     expect(normalizeUiLocalePreference('es-MX')).toBe('es-419');
+    expect(normalizeUiLocalePreference('ru-RU')).toBe('ru');
     expect(normalizeUiLocalePreference('zh-TW')).toBe('system');
     expect(normalizeUiLocalePreference('klingon')).toBe('system');
     expect(normalizeUiLocalePreference(null)).toBe('system');

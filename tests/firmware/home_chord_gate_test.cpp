@@ -120,6 +120,42 @@ int main() {
         CHECK(run.host_presses == 1);
     }
 
+    // PS as a chord's target (Fn + PS) with the gate off: Fn is held first,
+    // so the chord uses PS from its first report. Letting go of Fn before PS
+    // must not show PS late, nothing replays, and the next press is plain
+    // again (GitHub #166).
+    {
+        Run run;
+        CHECK(run.feed(120000, true, true, false) == 0);
+        CHECK(run.feed(400000, true, false, false) == 0);
+        CHECK(run.feed(100000, false, false, false) == 0);
+        CHECK(run.host_presses == 0);
+        CHECK(run.feed(40000, true, false, false) == 40000 / kReportUs);
+        CHECK(run.host_presses == 1);
+    }
+
+    // The same chord with the gate on, because another chord starts with PS.
+    {
+        Run run;
+        CHECK(run.feed(120000, true, true) == 0);
+        CHECK(run.feed(400000, true) == 0);
+        CHECK(run.feed(200000, false) == 0);
+        CHECK(run.host_presses == 0);
+        CHECK(run.feed(60000, true) == 0);
+        CHECK(run.feed(200000, false) > 0);
+        CHECK(run.host_presses == 1);
+    }
+
+    // Turning the gate off while a used PS is still held keeps it hidden
+    // until release, rather than showing it mid-hold.
+    {
+        Run run;
+        run.feed(40000, true, true);
+        CHECK(run.feed(200000, true, false, false) == 0);
+        CHECK(run.feed(40000, false, false, false) == 0);
+        CHECK(run.host_presses == 0);
+    }
+
     // The window is wrap-safe across the 32-bit microsecond counter.
     {
         Run run;

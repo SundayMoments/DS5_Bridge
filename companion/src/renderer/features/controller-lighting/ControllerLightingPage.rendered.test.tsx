@@ -65,6 +65,40 @@ describe('Lighting page', () => {
     expect(bridge.fn('setLightbarOverrideEnabled')).toHaveBeenCalledWith(true);
   });
 
+  it('picks a battery indicator mode and describes the one in use', async () => {
+    const bridge = installBridgeMock(lightingSnapshot());
+    bridge.fn('setLightbarBatteryMode').mockImplementation(async (mode: string) => lightingSnapshot({
+      settings: { lightbarBatteryMode: mode as never }
+    }));
+    const host = await renderApp();
+    const page = await openPage(host, 'lighting');
+    const panel = page.querySelector('.lightbar-battery-panel')!;
+    const pressed = () => panel.querySelector('[aria-pressed="true"]')?.textContent;
+    expect(pressed()).toBe('Off');
+
+    // Choosing the mode already in use sends nothing.
+    await click(buttonByText(panel, 'Off'));
+    expect(bridge.fn('setLightbarBatteryMode')).not.toHaveBeenCalled();
+
+    await click(buttonByText(panel, 'Battery Color'));
+    expect(bridge.fn('setLightbarBatteryMode')).toHaveBeenLastCalledWith('battery-color');
+    expect(pressed()).toBe('Battery Color');
+
+    await click(buttonByText(panel, 'Low Battery'));
+    expect(bridge.fn('setLightbarBatteryMode')).toHaveBeenLastCalledWith('low-warning');
+  });
+
+  it('disables the battery indicator while lighting is off', async () => {
+    installBridgeMock(lightingSnapshot({ settings: { lightbarEnabled: false, lightbarBatteryMode: 'battery-color' } }));
+    const host = await renderApp();
+    const page = await openPage(host, 'lighting');
+    const buttons = [...page.querySelectorAll<HTMLButtonElement>('.lightbar-battery-panel button')];
+    expect(buttons.map((button) => button.textContent)).toEqual(['Off', 'Low Battery', 'Battery Color']);
+    expect(buttons.every((button) => button.disabled)).toBe(true);
+    // The saved choice still shows, ready for when lighting comes back.
+    expect(page.querySelector('.lightbar-battery-panel [aria-pressed="true"]')?.textContent).toBe('Battery Color');
+  });
+
   it('primes the empty custom swatch, then picks and saves a palette color', async () => {
     const bridge = installBridgeMock(lightingSnapshot());
     const host = await renderApp();

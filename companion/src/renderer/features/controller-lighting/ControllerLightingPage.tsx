@@ -3,6 +3,7 @@ import { IconBulb, IconPalette as Palette } from '@tabler/icons-react';
 import type { BridgeSnapshot } from '@shared/types';
 import { PERCENT_SLIDER_TICKS, sliderTickClass } from '../../common/slider-ticks';
 import {
+  LIGHTBAR_BATTERY_MODE_OPTIONS,
   LIGHTBAR_BRIGHTNESS_STEP,
   LIGHTBAR_CUSTOM_PALETTE,
   LIGHTBAR_PRESETS,
@@ -49,6 +50,7 @@ export function ControllerLightingPage({
     customColorPickerRef,
     lightbarStateActive,
     lightbarStateLabel,
+    lightbarBatteryMode,
     normalizedLightbarColor,
     customSwatchColor,
     customSwatchSelected,
@@ -61,7 +63,8 @@ export function ControllerLightingPage({
     openCustomLightbarPicker,
     setLightbarPreset,
     toggleLightbarEnabled,
-    toggleLightbarOverride
+    toggleLightbarOverride,
+    setLightbarBatteryMode
   } = controller;
 
   return (
@@ -163,6 +166,24 @@ export function ControllerLightingPage({
                   {label}
                 </button>
               ))}
+            </div>
+            <div className="lightbar-battery-panel">
+              <strong id="lightbar-battery-mode-label">Battery Indicator</strong>
+              <div className="segmented-row" role="group" aria-labelledby="lightbar-battery-mode-label">
+                {LIGHTBAR_BATTERY_MODE_OPTIONS.map(([label, mode]) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    className={lightbarBatteryMode === mode ? 'active' : ''}
+                    aria-pressed={lightbarBatteryMode === mode}
+                    data-lightbar-battery-mode={mode}
+                    disabled={!connected || !lightbarSupported || !snapshot.settings.lightbarEnabled}
+                    onClick={() => setLightbarBatteryMode(mode)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
             </div>
           </section>
           <section className="feature-card behavior-card">

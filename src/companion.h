@@ -6,6 +6,9 @@
 #include "debug_config.h"
 
 #define KEYBOARD_HID_INSTANCE 1
+// Report IDs 0x60-0x6F are reserved for the Linux fork (GitHub #166). Its app
+// GETs report 0x60 and looks for "LNXF" to tell its firmware from ours, so
+// ours must keep failing that GET (companion_get_report returns 0, a stall).
 #define COMPANION_REPORT_STATUS 0x01
 #define COMPANION_REPORT_COMMAND 0x02
 #define COMPANION_REPORT_ACK 0x03

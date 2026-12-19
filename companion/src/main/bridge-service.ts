@@ -39,6 +39,7 @@ import {
   SHORTCUT_EVENT,
   buildButtonRemapPayload,
   hostPersonaModeValue,
+  lightbarBatteryModeValue,
   normalizeChordControllerSettingStepPercent,
   normalizeBridgePresetId,
   pollingRateModeValue
@@ -60,6 +61,7 @@ import type {
   ChordFunction,
   RemapButtonId,
   HostPersonaMode,
+  LightbarBatteryMode,
   AudioStatusPayload,
   TriggerTraceEventPayload,
   FeedbackTraceEventPayload,
@@ -2432,6 +2434,11 @@ export class BridgeService extends EventEmitter {
       : 0;
   }
 
+  // Lighting off keeps the light bar dark, battery warning included.
+  private effectiveLightbarBatteryMode(settings: CompanionSettings): number {
+    return lightbarBatteryModeValue(settings.lightbarEnabled ? settings.lightbarBatteryMode : 'off');
+  }
+
   private async applyControllerPowerSavingSensitiveSettings(
     settings: CompanionSettings,
     expectSettingsRevisionChange: boolean
@@ -2615,6 +2622,20 @@ export class BridgeService extends EventEmitter {
     return this.getSnapshot();
   }
 
+  async setSpeakerGainAutoEnabled(enabled: boolean): Promise<BridgeSnapshot> {
+    await this.sendSettingCommand(COMMAND_ID.SET_SPEAKER_GAIN_AUTO, enabled ? 1 : 0, {
+      speakerGainAutoEnabled: enabled
+    });
+    return this.getSnapshot();
+  }
+
+  async setHeadphonesOnlyEnabled(enabled: boolean): Promise<BridgeSnapshot> {
+    await this.sendSettingCommand(COMMAND_ID.SET_HEADPHONES_ONLY, enabled ? 1 : 0, {
+      headphonesOnlyEnabled: enabled
+    });
+    return this.getSnapshot();
+  }
+
   async setSpeakerEnabled(enabled: boolean): Promise<BridgeSnapshot> {
     const settings = this.settingsStore.get();
     await this.setFirmwareSpeakerVolume(enabled ? settings.speakerVolumePercent : 0, true);
@@ -2768,6 +2789,7 @@ export class BridgeService extends EventEmitter {
     this.snapshot.settings = this.settingsStore.update(customSettingUpdate({ lightbarEnabled: enabled }));
     if (this.snapshot.state === 'connected') {
       await this.applyLightbarSettings(this.snapshot.settings, true, false);
+      await this.applyLightbarBatteryMode(this.snapshot.settings, true);
     }
     this.emitSnapshot();
     return this.getSnapshot();
@@ -2858,6 +2880,16 @@ export class BridgeService extends EventEmitter {
     await this.sendSettingCommand(COMMAND_ID.SET_LIGHTBAR_RESTORE_ENABLED, enabled ? 1 : 0, {
       lightbarRestoreEnabled: enabled
     });
+    return this.getSnapshot();
+  }
+
+  async setLightbarBatteryMode(mode: LightbarBatteryMode): Promise<BridgeSnapshot> {
+    const nextSettings = { ...this.settingsStore.get(), lightbarBatteryMode: mode };
+    await this.sendSettingCommand(
+      COMMAND_ID.SET_LIGHTBAR_BATTERY_MODE,
+      this.effectiveLightbarBatteryMode(nextSettings),
+      { lightbarBatteryMode: mode }
+    );
     return this.getSnapshot();
   }
 
@@ -3138,6 +3170,13 @@ export class BridgeService extends EventEmitter {
     return this.getSnapshot();
   }
 
+  async setDockPowerOffEnabled(enabled: boolean): Promise<BridgeSnapshot> {
+    await this.sendSettingCommand(COMMAND_ID.SET_DOCK_POWER_OFF_ENABLED, enabled ? 1 : 0, {
+      dockPowerOffEnabled: enabled
+    });
+    return this.getSnapshot();
+  }
+
   async setWakeOnConnectEnabled(enabled: boolean): Promise<BridgeSnapshot> {
     await this.sendSettingCommand(COMMAND_ID.SET_WAKE_ON_CONNECT, enabled ? 1 : 0, {
       wakeOnConnectEnabled: enabled
@@ -3215,6 +3254,14 @@ export class BridgeService extends EventEmitter {
   setLaunchAtStartupEnabled(enabled: boolean): BridgeSnapshot {
     this.snapshot.settings = this.settingsStore.update({
       launchAtStartupEnabled: enabled
+    });
+    this.emitSnapshot();
+    return this.getSnapshot();
+  }
+
+  setStartHiddenEnabled(enabled: boolean): BridgeSnapshot {
+    this.snapshot.settings = this.settingsStore.update({
+      startHiddenEnabled: enabled
     });
     this.emitSnapshot();
     return this.getSnapshot();
@@ -4549,6 +4596,7 @@ export class BridgeService extends EventEmitter {
       { expectSettingsRevisionChange }
     );
     await this.applyLightbarSettings(settings, expectSettingsRevisionChange);
+    await this.applyLightbarBatteryMode(settings, expectSettingsRevisionChange);
     await this.sendCommand(COMMAND_ID.SET_MUTE_BUTTON_ACTION, muteButtonModeValue(settings.muteButtonMode), {
       expectSettingsRevisionChange,
       extraPayload: [
@@ -4624,6 +4672,11 @@ export class BridgeService extends EventEmitter {
       { expectSettingsRevisionChange }
     );
     await this.sendCommand(
+      COMMAND_ID.SET_DOCK_POWER_OFF_ENABLED,
+      settings.dockPowerOffEnabled ? 1 : 0,
+      { expectSettingsRevisionChange }
+    );
+    await this.sendCommand(
       COMMAND_ID.SET_WAKE_ON_CONNECT,
       settings.wakeOnConnectEnabled ? 1 : 0,
       { expectSettingsRevisionChange }
@@ -4688,8 +4741,25 @@ export class BridgeService extends EventEmitter {
     });
   }
 
+  private async applyLightbarBatteryMode(
+    settings: CompanionSettings,
+    expectSettingsRevisionChange: boolean
+  ): Promise<void> {
+    await this.sendCommand(COMMAND_ID.SET_LIGHTBAR_BATTERY_MODE, this.effectiveLightbarBatteryMode(settings), {
+      expectSettingsRevisionChange
+    });
+  }
+
   private async applySpeakerSettings(settings: CompanionSettings, expectSettingsRevisionChange: boolean): Promise<void> {
+    // Auto goes first: a Speaker Gain change refreshes the speaker route, and
+    // with Auto on that route must already carry the game's gain, not the app's.
+    await this.sendCommand(COMMAND_ID.SET_SPEAKER_GAIN_AUTO, settings.speakerGainAutoEnabled ? 1 : 0, {
+      expectSettingsRevisionChange
+    });
     await this.sendCommand(COMMAND_ID.SET_SPEAKER_GAIN, settings.speakerGainLevel, {
+      expectSettingsRevisionChange
+    });
+    await this.sendCommand(COMMAND_ID.SET_HEADPHONES_ONLY, settings.headphonesOnlyEnabled ? 1 : 0, {
       expectSettingsRevisionChange
     });
     await this.setFirmwareSpeakerVolume(settings.speakerEnabled ? settings.speakerVolumePercent : 0, expectSettingsRevisionChange);

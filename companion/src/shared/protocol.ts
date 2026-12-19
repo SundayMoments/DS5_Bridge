@@ -6,10 +6,18 @@ export const REPORT_LENGTH = 64;
 export const PAYLOAD_LENGTH = 63;
 export const MAGIC = 'DS5B';
 export const PROTOCOL_MAJOR = 1;
-export const PROTOCOL_MINOR = 24;
+export const PROTOCOL_MINOR = 25;
 // Firmware from this minor authenticates bootloader entry; older firmware still
 // takes the plain ENTER_BOOTLOADER command so it can be updated.
 export const BOOTLOADER_AUTHORIZATION_PROTOCOL_MINOR = 24;
+
+// Reserved for the Linux fork we send Linux users to (GitHub #166). Its
+// firmware takes fork-only commands 0x60-0x63 and answers GET report 0x60
+// with "LNXF" plus a revision, which is how its app tells the firmwares
+// apart, so ours must never answer that GET with data. Never allocate a
+// command ID or a report ID in this range.
+export const LINUX_FORK_RESERVED_ID_FIRST = 0x60;
+export const LINUX_FORK_RESERVED_ID_LAST = 0x6f;
 
 export const REPORT_ID = {
   STATUS: 0x01,
@@ -64,6 +72,8 @@ export const AUDIO_DEBUG_RECORD_SIZE = 14;
 export const TRIGGER_TRACE_RECORD_SIZE = 38;
 export const FEEDBACK_TRACE_RECORD_SIZE = 24;
 
+// 0x60-0x6F are reserved for the Linux fork; see LINUX_FORK_RESERVED_ID_FIRST.
+// Allocate new commands below 0x60 or from 0x70 up.
 export const COMMAND_ID = {
   SET_HAPTICS_GAIN: 0x01,
   SET_LED_ENABLED: 0x02,
@@ -106,6 +116,10 @@ export const COMMAND_ID = {
   SET_WAKE_ON_CONNECT: 0x35,
   SET_LIGHTBAR_RESTORE_ENABLED: 0x36,
   SET_RADIAL_DEADZONES: 0x37,
+  SET_LIGHTBAR_BATTERY_MODE: 0x38,
+  SET_SPEAKER_GAIN_AUTO: 0x3A,
+  SET_HEADPHONES_ONLY: 0x3B,
+  SET_DOCK_POWER_OFF_ENABLED: 0x3C,
   SET_EDGE_PROFILE_SWITCHING_BLOCKED: 0x45,
   BOOTLOADER_AUTH_ENROLL_BEGIN: 0x50,
   BOOTLOADER_AUTH_ENROLL_COMMIT: 0x51,
@@ -173,6 +187,9 @@ export interface AdaptiveTriggerPreviewEffect {
   forcePercent: number;
 }
 export type PollingRateMode = '250' | '500' | '1000';
+/** Battery level on the light bar; the firmware runs it with the app closed. */
+export type LightbarBatteryMode = 'off' | 'low-warning' | 'battery-color';
+export const LIGHTBAR_BATTERY_MODES: readonly LightbarBatteryMode[] = ['off', 'low-warning', 'battery-color'];
 export type HostPersonaMode = 'dualsense' | 'dualsense-edge' | 'xbox' | 'ds4';
 export const CHORD_FUNCTION_EVENT_BASE = 0x20;
 export const MAX_CHORD_ASSIGNMENTS = 16;
@@ -928,6 +945,12 @@ function muteButtonMode(value: number): MuteButtonMode {
   if (value === 2) return 'quiet';
   if (value === 3) return 'chord';
   return 'normal';
+}
+
+export function lightbarBatteryModeValue(mode: LightbarBatteryMode): number {
+  if (mode === 'low-warning') return 1;
+  if (mode === 'battery-color') return 2;
+  return 0;
 }
 
 export function pollingRateModeValue(mode: PollingRateMode): number {

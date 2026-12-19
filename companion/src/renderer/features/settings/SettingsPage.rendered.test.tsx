@@ -29,6 +29,7 @@ function baseModel(overrides: Partial<SettingsPageModel> = {}): SettingsPageMode
       uiTextScalePercent: 100,
       uiThemePreset: 'dark',
       launchAtStartupEnabled: false,
+      startHiddenEnabled: false,
       showBatteryPercentTrayIcon: true,
       closeButtonQuits: false,
       ledEnabled: true,
@@ -36,11 +37,14 @@ function baseModel(overrides: Partial<SettingsPageModel> = {}): SettingsPageMode
       idleDisconnectEnabled: true,
       idleDisconnectTimeoutMinutes: 15,
       usbSuspendDisconnectEnabled: true,
+      dockPowerOffEnabled: true,
       wakeOnConnectEnabled: true,
       controllerPowerSavingEnabled: false,
       edgeProfileSwitchingBlocked: false,
       sleepKeybindEnabled: false,
       speakerVolumeShortcutEnabled: false,
+      speakerGainAutoEnabled: false,
+      headphonesOnlyEnabled: false,
       lightbarRestoreEnabled: true,
       notifyControllerConnection: true,
       notifyLowBattery: false,
@@ -62,10 +66,11 @@ function baseModel(overrides: Partial<SettingsPageModel> = {}): SettingsPageMode
 
 function createActions(): SettingsPageActions & Record<string, ReturnType<typeof vi.fn>> {
   const names = [
-    'setTheme', 'setUiScale', 'setTextScale', 'setLocale', 'toggleLaunchAtStartup', 'toggleBatteryTrayIcon',
+    'setTheme', 'setUiScale', 'setTextScale', 'setLocale', 'toggleLaunchAtStartup', 'toggleStartHidden', 'toggleBatteryTrayIcon',
     'toggleCloseButtonQuits', 'toggleControllerNotifications', 'toggleLowBatteryNotifications',
     'togglePersonaNotifications', 'toggleMicMuteNotifications', 'setIdleDisconnectTimeout',
-    'toggleIdleDisconnect', 'toggleUsbSuspendDisconnect', 'toggleControllerPowerSaving', 'toggleLed', 'togglePlayerLed',
+    'toggleIdleDisconnect', 'toggleUsbSuspendDisconnect', 'toggleDockPowerOff', 'toggleControllerPowerSaving',
+    'toggleSpeakerGainAuto', 'toggleHeadphonesOnly', 'toggleLed', 'togglePlayerLed',
     'toggleLightbarRestore', 'toggleEdgeProfileSwitching', 'toggleSleepShortcut', 'toggleVolumeShortcut',
     'toggleWakeOnConnect', 'mountPicoBootloader', 'flashPicoFirmware', 'nukePicoFlash', 'openExternal'
   ];
@@ -134,7 +139,7 @@ describe('Settings page', () => {
     }));
     expect(groups).toEqual([
       { label: 'App', sections: ['General', 'Appearance', 'Notifications'] },
-      { label: 'Controller & Bridge', sections: ['Connection & Power', 'Lights & Indicators', 'Shortcuts'] },
+      { label: 'Controller & Bridge', sections: ['Connection & Power', 'Audio', 'Lights & Indicators', 'Shortcuts'] },
       { label: 'System', sections: ['Wake PC', 'Bridge Firmware', 'Help & About'] }
     ]);
     expect(host.querySelector('.header-probe')).not.toBeNull();
@@ -147,6 +152,7 @@ describe('Settings page', () => {
     const host = render(<Harness model={baseModel()} actions={actions} />);
     const expectations: Array<[section: string, label: string, action: string]> = [
       ['General', 'Launch at Startup', 'toggleLaunchAtStartup'],
+      ['General', 'Start Hidden', 'toggleStartHidden'],
       ['General', 'Battery Tray Icon', 'toggleBatteryTrayIcon'],
       ['General', 'Quit on Close', 'toggleCloseButtonQuits'],
       ['Notifications', 'Controller Status', 'toggleControllerNotifications'],
@@ -154,7 +160,10 @@ describe('Settings page', () => {
       ['Notifications', 'Host Controller Switch', 'togglePersonaNotifications'],
       ['Notifications', 'Mic Mute', 'toggleMicMuteNotifications'],
       ['Connection & Power', 'PC Sleep Disconnect', 'toggleUsbSuspendDisconnect'],
+      ['Connection & Power', 'Power Off on Charging Dock', 'toggleDockPowerOff'],
       ['Connection & Power', 'Controller Power Saving', 'toggleControllerPowerSaving'],
+      ['Audio', 'Auto Speaker Gain', 'toggleSpeakerGainAuto'],
+      ['Audio', 'Headphones Only', 'toggleHeadphonesOnly'],
       ['Lights & Indicators', 'Bridge LED', 'toggleLed'],
       ['Lights & Indicators', 'Player LEDs', 'togglePlayerLed'],
       ['Lights & Indicators', 'Automatic Restore', 'toggleLightbarRestore'],
@@ -304,6 +313,17 @@ describe('Settings page', () => {
 
     act(() => host.querySelector<HTMLButtonElement>('.settings-search-clear')!.click());
     expect(host.querySelector('#settings-page-title')?.textContent).toBe('General');
+  });
+
+  it('finds the speaker settings in the Audio section', () => {
+    const host = render(<Harness model={baseModel()} actions={createActions()} />);
+    search(host, 'speaker gain');
+    expect(host.querySelector('#settings-search-status')?.textContent).toBe('1 match');
+    const visible = [...host.querySelectorAll('.settings-category-section:not([hidden])')]
+      .map((section) => section.getAttribute('data-settings-category'));
+    expect(visible).toEqual(['audio']);
+    expect([...host.querySelectorAll('.settings-page .settings-menu-row strong')].map((element) => element.textContent))
+      .toEqual(['Auto Speaker Gain']);
   });
 
   it('opens the linked section and frames the linked row', () => {

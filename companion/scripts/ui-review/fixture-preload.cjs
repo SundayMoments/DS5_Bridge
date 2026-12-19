@@ -30,8 +30,10 @@ const settingSetters = {
   setNotifyPersonaChange: 'notifyPersonaChange',
   setNotifyMicMute: 'notifyMicMute',
   setLaunchAtStartupEnabled: 'launchAtStartupEnabled',
+  setStartHiddenEnabled: 'startHiddenEnabled',
   setShowBatteryPercentTrayIcon: 'showBatteryPercentTrayIcon',
-  setCloseButtonQuits: 'closeButtonQuits'
+  setCloseButtonQuits: 'closeButtonQuits',
+  setLightbarBatteryMode: 'lightbarBatteryMode'
 };
 // Holds back the first snapshot so a capture can show the startup placeholders.
 const statusDelayMs = Number(process.env.DS5_UI_REVIEW_STATUS_DELAY_MS ?? 0);

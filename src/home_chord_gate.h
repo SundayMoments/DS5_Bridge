@@ -10,7 +10,8 @@
 // - A hold past the window stays pressed until release, as on a plain
 //   controller. It must not re-arm while held: that blinked PS every window.
 // - Once a chord or shortcut uses PS, PS stays hidden until it is released,
-//   even after the other button lets go first, and never replays.
+//   even after the other button lets go first, and never replays. That holds
+//   with the gate off too, for a chord whose target is PS (GitHub #166).
 namespace ds5::home_chord_gate {
 
 inline constexpr uint32_t kSuppressUs = 250000;
@@ -43,6 +44,11 @@ inline bool step(State &state, bool enabled, bool physical_pressed, bool chord_c
     }
 
     if (!enabled) {
+        // PS as a target is pressed after its starter, so it needs no window,
+        // but releasing the starter first must not show PS late.
+        if (state.phase == Phase::Consumed && physical_pressed) {
+            return false;
+        }
         state = {};
         return physical_pressed;
     }

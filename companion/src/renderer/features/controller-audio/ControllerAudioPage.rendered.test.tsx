@@ -40,6 +40,19 @@ describe('Audio page', () => {
     expect(bridge.fn('setDuplexMicEnabled')).not.toHaveBeenCalled();
   });
 
+  it('greys out Speaker Gain while games set it with Auto Speaker Gain', async () => {
+    const bridge = installBridgeMock(fixtureSnapshot({ settings: { ...audioOn.settings, speakerGainAutoEnabled: true } }));
+    const host = await renderApp();
+    const page = await openPage(host, 'audio');
+    const gain = page.querySelector<HTMLButtonElement>('[aria-label="Speaker gain"]')!;
+    expect(gain.disabled).toBe(true);
+    expect(gain.textContent).toContain('Auto');
+    await click(gain);
+    expect(bridge.fn('setSpeakerGainLevel')).not.toHaveBeenCalled();
+    // The volume slider is the bridge's own level, not the game's, and stays usable.
+    expect(page.querySelector<HTMLInputElement>('.preset-card input[type="range"]')!.disabled).toBe(false);
+  });
+
   it('locks controls during an action and marks the shell so their disabled look can wait', async () => {
     const bridge = installBridgeMock(fixtureSnapshot(audioOn));
     let finish!: () => void;

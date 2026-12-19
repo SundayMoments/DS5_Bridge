@@ -11,13 +11,14 @@ import {
   createTriggerLabProfileId,
   isTriggerLabBuiltinProfileId,
   loadTriggerLabInitialState,
+  normalizeTriggerLabEffect,
   saveTriggerLabCustomProfiles,
   saveTriggerLabWorkspaceState,
-  snapTriggerLabPercent,
   type TriggerLabCustomProfile,
   type TriggerLabCustomProfileId,
   type TriggerLabDraft,
   type TriggerLabInitialState,
+  type TriggerLabPercentKey,
   type TriggerLabProfileDialogMode,
   type TriggerLabProfileDialogState,
   type TriggerLabProfileId,
@@ -405,24 +406,25 @@ export function useTriggerLabController(
   }
 
   function setTriggerLabMode(side: TriggerLabSide, mode: TriggerTestMode) {
-    const nextDraft = updateEditableTriggerLabSide(side, (current) => ({ ...current, mode }));
+    // A mode's zones differ, so values from the last mode can fall outside the new one.
+    const nextDraft = updateEditableTriggerLabSide(side, (current) => normalizeTriggerLabEffect({ ...current, mode }));
     if (triggerLabActiveForSide(side)) {
       persistTriggerLab(side, nextDraft, nextDraft.forcePercent > 0, `trigger-lab-update-${side}`);
       setTriggerLabActiveForTarget(side, nextDraft.forcePercent > 0);
     }
   }
 
-  function setTriggerLabPercent(side: TriggerLabSide, key: 'startPercent' | 'wallPercent' | 'forcePercent', value: number) {
-    updateEditableTriggerLabSide(side, (current) => ({
+  function setTriggerLabPercent(side: TriggerLabSide, key: TriggerLabPercentKey, value: number) {
+    updateEditableTriggerLabSide(side, (current) => normalizeTriggerLabEffect({
       ...current,
-      [key]: snapTriggerLabPercent(value),
+      [key]: value,
     }));
   }
 
-  function commitTriggerLabPercent(side: TriggerLabSide, key: 'startPercent' | 'wallPercent' | 'forcePercent', value: number) {
-    const nextDraft = updateEditableTriggerLabSide(side, (current) => ({
+  function commitTriggerLabPercent(side: TriggerLabSide, key: TriggerLabPercentKey, value: number) {
+    const nextDraft = updateEditableTriggerLabSide(side, (current) => normalizeTriggerLabEffect({
       ...current,
-      [key]: snapTriggerLabPercent(value),
+      [key]: value,
     }));
     if (triggerLabActiveForSide(side)) {
       const nextActive = nextDraft.forcePercent > 0;

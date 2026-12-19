@@ -19,6 +19,8 @@ void controller_output_state_set_adaptive_trigger(
     bool motor_power_valid
 );
 void controller_output_state_set_lightbar(uint8_t red, uint8_t green, uint8_t blue, uint8_t brightness_percent);
+// The lightbar color last shown by the bridge or the game, already scaled.
+void controller_output_state_copy_lightbar_color(uint8_t &red, uint8_t &green, uint8_t &blue);
 void controller_output_state_set_player_led_enabled(bool enabled);
 void controller_output_state_set_speaker_gain(uint8_t gain);
 uint8_t controller_output_state_speaker_gain();

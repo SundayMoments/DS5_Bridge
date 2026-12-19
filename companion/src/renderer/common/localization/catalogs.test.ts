@@ -12,6 +12,7 @@ import korean from './locales/ko.json';
 import masterEnglish from './locales/master.en.json';
 import polish from './locales/pl.json';
 import brazilianPortuguese from './locales/pt-BR.json';
+import russian from './locales/ru.json';
 import simplifiedChinese from './locales/zh-Hans.json';
 import {
   AI_TRANSLATED_UI_LOCALES,
@@ -39,7 +40,8 @@ const COMPLETE_CATALOGS: Array<[string, LocaleCatalog]> = [
   ['fr', french as LocaleCatalog],
   ['pl', polish as LocaleCatalog],
   ['ko', korean as LocaleCatalog],
-  ['zh-Hans', simplifiedChinese as LocaleCatalog]
+  ['zh-Hans', simplifiedChinese as LocaleCatalog],
+  ['ru', russian as LocaleCatalog]
 ];
 
 describe('localization catalogs', () => {
@@ -133,9 +135,10 @@ describe('localization catalogs', () => {
       ['Français', 'fr'],
       ['Polski', 'pl'],
       ['한국어', 'ko'],
-      ['简体中文', 'zh-Hans']
+      ['简体中文', 'zh-Hans'],
+      ['Русский', 'ru']
     ]));
-    expect(AI_TRANSLATED_UI_LOCALES).toEqual(['es-419', 'es-ES', 'pt-BR', 'it', 'fr', 'pl', 'ko', 'zh-Hans']);
+    expect(AI_TRANSLATED_UI_LOCALES).toEqual(['es-419', 'es-ES', 'pt-BR', 'it', 'fr', 'pl', 'ko', 'zh-Hans', 'ru']);
     for (const locale of AI_TRANSLATED_UI_LOCALES) {
       expect(isAiTranslatedUiLocale(locale)).toBe(true);
     }
@@ -158,6 +161,10 @@ describe('localization catalogs', () => {
     expect(resolveActiveLocale(SYSTEM_UI_LOCALE, ['pl-PL']).locale).toBe('pl');
     expect(resolveActiveLocale(SYSTEM_UI_LOCALE, ['ko-KR']).locale).toBe('ko');
     expect(validLocalePreference('KO_kr')).toBe('ko');
+    for (const locale of ['ru', 'ru-RU', 'ru-UA', 'ru-KZ']) {
+      expect(resolveActiveLocale(SYSTEM_UI_LOCALE, [locale]).locale).toBe('ru');
+    }
+    expect(validLocalePreference('RU_ru')).toBe('ru');
     expect(resolveActiveLocale(SYSTEM_UI_LOCALE, ['pt-PT']).locale).toBe(DEFAULT_UI_LOCALE);
   });
 

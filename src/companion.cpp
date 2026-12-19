@@ -13,6 +13,7 @@
 #include "controller_output_submit.h"
 #include "dualsense_output.h"
 #include "dualsense_battery_status.h"
+#include "lightbar_battery_indicator.h"
 #include "firmware_log.h"
 #include "home_chord_gate.h"
 #include "host_input.h"
@@ -42,8 +43,9 @@ namespace {
 
 constexpr uint8_t kMagic[] = {'D', 'S', '5', 'B'};
 constexpr uint8_t kProtocolMajor = 1;
-constexpr uint8_t kProtocolMinor = 24;
-static_assert(kProtocolMinor == ds5::wake_on_lan::kProtocolMinor);
+constexpr uint8_t kProtocolMinor = 25;
+// Wake-on-LAN arrived in 1.24; later minors keep accepting its commands.
+static_assert(kProtocolMinor >= ds5::wake_on_lan::kProtocolMinor);
 static_assert(COMPANION_REPORT_WAKE_ON_LAN == ds5::wake_on_lan::kStatusReportId);
 constexpr uint8_t kProtocolMinSupportedMinor = 7;
 static_assert(DS5_FIRMWARE_VERSION_MAJOR <= 255);
@@ -131,6 +133,9 @@ constexpr uint8_t kTriggerTargetBoth = 0;
 constexpr uint8_t kTriggerTargetLeft = 1;
 constexpr uint8_t kTriggerTargetRight = 2;
 
+// 0x60-0x6F are reserved for the Linux fork we send Linux users to (GitHub
+// #166): its firmware takes fork-only commands there. Never allocate a
+// command in that range; ours must keep acking them AckUnknownCommand.
 enum CommandId : uint8_t {
     CommandSetHapticsGain = 0x01,
     CommandSetLedEnabled = 0x02,
@@ -173,6 +178,10 @@ enum CommandId : uint8_t {
     CommandSetWakeOnConnect = 0x35,
     CommandSetLightbarRestoreEnabled = 0x36,
     CommandSetRadialDeadzones = 0x37,
+    CommandSetLightbarBatteryMode = 0x38,
+    CommandSetSpeakerGainAuto = 0x3A,
+    CommandSetHeadphonesOnly = 0x3B,
+    CommandSetDockPowerOffEnabled = 0x3C,
     CommandSetEdgeProfileSwitchingBlocked = 0x45,
     // Wake-on-LAN: the opcode is in value, its arguments in the payload. It
     // is queued here and run from the main loop (companion_wake_command_poll).
@@ -914,16 +923,20 @@ void restore_defaults() {
     audio_set_mic_mute_led_passthrough(false);
     audio_set_mic_output_state(companion_mic_volume_percent, companion_mic_muted);
     bt_set_speaker_output_gain(kDefaultSpeakerOutputGain);
+    bt_set_speaker_gain_auto(false);
+    bt_set_speaker_headphones_only(false);
     usb_set_wake_on_connect(true);
     reset_button_remap();
     bt_set_mute_led(false);
     lightbar_override_enabled = false;
     bt_set_lightbar_restore_enabled(true);
+    bt_set_lightbar_battery_mode(static_cast<uint8_t>(ds5::lightbar_battery::Mode::Off));
     set_lightbar_color(0x00, 0x00, 0xff, 100);
     set_led_enabled(true);
     set_player_led_enabled(true);
     set_idle_disconnect_enabled(true);
     bt_set_idle_disconnect_timeout_minutes(15);
+    bt_set_dock_power_off_enabled(true);
     usb_set_suspend_disconnect_enabled(true);
     usb_set_hid_polling_rate_mode(2);
     if (host_persona_active() != HostPersonaModeDualSense) {
@@ -2382,6 +2395,26 @@ void handle_command(uint8_t const *buffer, uint16_t bufsize) {
             set_ack(command_id, sequence, AckOk);
             return;
 
+        case CommandSetSpeakerGainAuto:
+            if (value > 1) {
+                set_ack(command_id, sequence, AckInvalidValue);
+                return;
+            }
+            bt_set_speaker_gain_auto(value == 1);
+            settings_revision++;
+            set_ack(command_id, sequence, AckOk);
+            return;
+
+        case CommandSetHeadphonesOnly:
+            if (value > 1) {
+                set_ack(command_id, sequence, AckInvalidValue);
+                return;
+            }
+            bt_set_speaker_headphones_only(value == 1);
+            settings_revision++;
+            set_ack(command_id, sequence, AckOk);
+            return;
+
         case CommandSetWakeOnConnect:
             if (value > 1) {
                 set_ack(command_id, sequence, AckInvalidValue);
@@ -2651,6 +2684,18 @@ void handle_command(uint8_t const *buffer, uint16_t bufsize) {
             set_ack(command_id, sequence, AckOk);
             return;
 
+        case CommandSetLightbarBatteryMode:
+            if (!ds5::lightbar_battery::mode_valid(value)) {
+                set_ack(command_id, sequence, AckInvalidValue);
+                return;
+            }
+            // Kept across controller sessions; the firmware runs the warning
+            // pulse and charge color with the app closed.
+            bt_set_lightbar_battery_mode(static_cast<uint8_t>(value));
+            settings_revision++;
+            set_ack(command_id, sequence, AckOk);
+            return;
+
         case CommandSetIdleDisconnectEnabled:
             if (value > 1) {
                 set_ack(command_id, sequence, AckInvalidValue);
@@ -2666,6 +2711,16 @@ void handle_command(uint8_t const *buffer, uint16_t bufsize) {
                 set_ack(command_id, sequence, AckInvalidValue);
                 return;
             }
+            settings_revision++;
+            set_ack(command_id, sequence, AckOk);
+            return;
+
+        case CommandSetDockPowerOffEnabled:
+            if (value > 1) {
+                set_ack(command_id, sequence, AckInvalidValue);
+                return;
+            }
+            bt_set_dock_power_off_enabled(value == 1);
             settings_revision++;
             set_ack(command_id, sequence, AckOk);
             return;
@@ -3259,7 +3314,10 @@ DynamicChordProcessingResult process_dynamic_chord_bindings(uint8_t *report, uin
         if (pressed) {
             suppress_remap_button(report, len, binding.button);
             suppress_chord_starter(report, len, binding.starter);
-            if (binding.starter == kChordStarterHome) {
+            // The gate rebuilds the host's PS bit from the physical button
+            // unless told PS was used, so PS as the target must count too.
+            // valid_chord_button refuses PS targets today (GitHub #166).
+            if (binding.starter == kChordStarterHome || binding.button == RemapHome) {
                 result.home_chord_consumed = true;
             }
             if (binding.starter == kChordStarterMute) {

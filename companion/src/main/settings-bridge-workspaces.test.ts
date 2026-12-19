@@ -56,6 +56,18 @@ describe('bridge workspaces', () => {
     expect(profileNames(store)).toEqual(['Default', 'Couch']);
   });
 
+  it('keeps the speaker options with the bridge they were set on', () => {
+    const store = new SettingsStore(tempUserDataPath());
+    store.update(BRIDGE_A);
+    store.update({ speakerGainAutoEnabled: true, headphonesOnlyEnabled: true });
+
+    store.update(BRIDGE_B);
+    expect(store.get()).toMatchObject({ speakerGainAutoEnabled: false, headphonesOnlyEnabled: false });
+
+    store.update(BRIDGE_A);
+    expect(store.get()).toMatchObject({ speakerGainAutoEnabled: true, headphonesOnlyEnabled: true });
+  });
+
   it('keeps app-wide settings shared between bridges', () => {
     const store = new SettingsStore(tempUserDataPath());
     store.update(BRIDGE_A);

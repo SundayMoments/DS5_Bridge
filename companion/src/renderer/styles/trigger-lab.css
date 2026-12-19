@@ -2,6 +2,11 @@
   align-items: stretch;
 }
 
+/* The weapon hint doesn't fit the shared card row, so the lab's cards grow to hold it. */
+.triggers-page:has(> .trigger-lab-grid) {
+  grid-template-rows: auto minmax(326px, auto);
+}
+
 .trigger-lab-card {
   display: grid;
   grid-template-rows: auto auto;
@@ -286,13 +291,58 @@ button.trigger-lab-chip {
 }
 
 .trigger-lab-meter {
+  /* The track spans the whole pull; thumb centers run from half a thumb in at each end. */
+  --meter-thumb: 20px;
+  --meter-min: 0;
+  --meter-max: 100;
   min-width: 0;
   gap: 0;
   padding-top: 1px;
 }
 
+.trigger-lab-meter-rail {
+  position: relative;
+  height: 18px;
+}
+
 .trigger-lab-meter input[type="range"] {
   height: 18px;
+}
+
+/* Only the reachable part of the pull is a slider, placed where it sits on the full track. */
+.trigger-lab-meter-rail input[type="range"] {
+  position: absolute;
+  top: 0;
+  left: calc((100% - var(--meter-thumb)) * var(--meter-min) / 100);
+  width: calc((100% - var(--meter-thumb)) * (var(--meter-max) - var(--meter-min)) / 100 + var(--meter-thumb));
+}
+
+/* The parts of the pull an effect can't reach, drawn as a broken track either side of the slider. */
+.trigger-lab-meter-blocked {
+  position: absolute;
+  top: 50%;
+  height: 5px;
+  border-radius: 2px;
+  transform: translateY(-50%);
+  background: repeating-linear-gradient(90deg, var(--range-track-rest) 0 2px, transparent 2px 5px);
+}
+
+.trigger-lab-meter-blocked.before {
+  left: 0;
+  width: calc((100% - var(--meter-thumb)) * var(--meter-min) / 100);
+}
+
+.trigger-lab-meter-blocked.after {
+  right: 0;
+  width: calc((100% - var(--meter-thumb)) * (100 - var(--meter-max)) / 100);
+}
+
+.trigger-lab-meter.unused .trigger-lab-meter-blocked.before {
+  width: 100%;
+}
+
+.trigger-lab-meter .range-ticks span.unavailable {
+  opacity: 0.35;
 }
 
 .trigger-lab-meter input[type="range"]::-webkit-slider-runnable-track {
