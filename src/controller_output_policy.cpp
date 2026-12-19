@@ -281,16 +281,18 @@ bool controller_output_policy_sanitize_host_speaker_amp_payload(uint8_t *payload
 
     // The headphone volume and output path stay the bridge's in every mode:
     // the path picks the Bluetooth stream the bridge's audio packets carry.
-    // Auto speaker gain hands the game the speaker amp, as over USB.
+    // Auto speaker gain hands the game the speaker amp, as over USB, unless
+    // Headphones Only holds the speaker at zero.
+    const bool host_owns_speaker_amp = speaker_gain_auto && !headphones_only;
     const uint8_t owned_flag0 = static_cast<uint8_t>(
         kFlag0HeadphoneVolumeEnable
         | kFlag0AudioControlEnable
-        | (speaker_gain_auto ? 0 : kFlag0SpeakerVolumeEnable)
+        | (host_owns_speaker_amp ? 0 : kFlag0SpeakerVolumeEnable)
     );
-    const uint8_t owned_flag1 = speaker_gain_auto ? 0 : kFlag1AudioControl2Enable;
+    const uint8_t owned_flag1 = host_owns_speaker_amp ? 0 : kFlag1AudioControl2Enable;
     const uint8_t original_flag0 = payload[kValidFlag0Offset];
     const uint8_t original_flag1 = payload[kValidFlag1Offset];
-    const bool host_speaker_volume = speaker_gain_auto
+    const bool host_speaker_volume = host_owns_speaker_amp
         && (original_flag0 & kFlag0SpeakerVolumeEnable) != 0;
     const uint8_t next_flag0 = original_flag0 & static_cast<uint8_t>(~owned_flag0);
     if (payload[kValidFlag0Offset] != next_flag0) {

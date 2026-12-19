@@ -463,7 +463,7 @@
     "Intensity": "강도",
     "interrupt handling": "인터럽트 처리",
     "Joining Wi-Fi": "Wi-Fi 연결 중",
-    "Keep the controller speaker off while headphones are plugged in": "헤드폰이 연결되어 있는 동안 컨트롤러 스피커를 끈 상태로 유지합니다",
+    "Keep the controller speaker off and play audio only through headphones plugged into the controller": "컨트롤러 스피커를 끈 상태로 유지하고 컨트롤러에 연결된 헤드폰으로만 오디오를 재생합니다",
     "Key": "키",
     "Keyboard Key": "키보드 키",
     "Keyboard modifiers": "키보드 보조 키",

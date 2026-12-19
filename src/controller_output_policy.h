@@ -37,7 +37,8 @@ bool controller_output_policy_normalize_classic_rumble_stop_payload(
 // controller instead of the bridge's.
 void controller_output_policy_set_speaker_gain_auto(bool enabled);
 bool controller_output_policy_speaker_gain_auto();
-// Headphones Only: with headphones in the controller, its speaker stays silent.
+// Headphones Only: the controller's speaker stays silent, and audio plays only
+// through headphones plugged into the controller.
 void controller_output_policy_set_headphones_only(bool enabled);
 bool controller_output_policy_headphones_only();
 // Remembers the speaker amp fields of a game's output report, before sanitizing.

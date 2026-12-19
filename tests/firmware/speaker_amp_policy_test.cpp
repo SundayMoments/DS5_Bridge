@@ -1,6 +1,6 @@
 // Auto speaker gain hands the game the controller's speaker amp, as over USB
-// (GitHub #136); Headphones Only keeps the controller's speaker silent while
-// headphones are plugged into it (GitHub #162).
+// (GitHub #136); Headphones Only keeps the controller's speaker silent at all
+// times, so audio plays only through headphones plugged into it (GitHub #162).
 
 #include <array>
 #include <cstdint>
@@ -91,6 +91,36 @@ void auto_gain_passes_the_game_speaker_volume_and_preamp_gain() {
     CHECK(unflagged[kSpeakerVolumeOffset] == 0);
     controller_output_policy_set_speaker_gain_auto(false);
 }
+
+void headphones_only_keeps_the_speaker_amp_from_the_game() {
+    // Auto speaker gain would hand the game the amp; Headphones Only holds it
+    // at zero instead, so the game's volume and preamp gain are stripped.
+    controller_output_policy_set_speaker_gain_auto(true);
+    controller_output_policy_set_headphones_only(true);
+    auto payload = game_amp_report();
+    CHECK(controller_output_policy_sanitize_host_speaker_amp_payload(payload.data(), payload.size()));
+    CHECK(payload[kValidFlag0Offset] == kFlag0CompatibleVibration);
+    CHECK(payload[kValidFlag1Offset] == kFlag1LightbarControlEnable);
+    CHECK(payload[kSpeakerVolumeOffset] == 0);
+    CHECK(payload[kAudioControl2Offset] == 0);
+    CHECK(payload[kLightbarRedOffset] == 0x88);
+
+    // Turning Headphones Only off gives the amp back to the game.
+    controller_output_policy_set_headphones_only(false);
+    auto returned = game_amp_report();
+    CHECK(controller_output_policy_sanitize_host_speaker_amp_payload(returned.data(), returned.size()));
+    CHECK(returned[kValidFlag0Offset] == (kFlag0SpeakerVolumeEnable | kFlag0CompatibleVibration));
+    CHECK(returned[kSpeakerVolumeOffset] == 0x5a);
+    CHECK(returned[kAudioControl2Offset] == 0x06);
+    controller_output_policy_set_speaker_gain_auto(false);
+}
+
+// Speaker audio is sent in every case but one: Headphones Only with nothing
+// plugged into the controller.
+static_assert(ds5::speaker_amp::speaker_audio_allowed(false, false));
+static_assert(ds5::speaker_amp::speaker_audio_allowed(false, true));
+static_assert(ds5::speaker_amp::speaker_audio_allowed(true, true));
+static_assert(!ds5::speaker_amp::speaker_audio_allowed(true, false));
 
 void host_speaker_amp_remembers_only_fields_the_game_flagged() {
     controller_output_policy_reset_host_speaker_amp();
@@ -185,7 +215,7 @@ void headphone_route_mutes_the_speaker_amp_only_for_headphones_only() {
     CHECK(only[kValidFlag1Offset] == 0);
 }
 
-void headset_rearm_primer_is_silent_only_for_headphones_only() {
+void headphones_only_silences_the_primer_and_the_speaker_route() {
     // Without Headphones Only the primer is the ordinary speaker route.
     const SpeakerAmpConfig manual{.gain_auto = false, .manual_gain = 5};
     CHECK(route(SpeakerRoute::HeadphonesPrimer, manual) == route(SpeakerRoute::Speaker, manual));
@@ -196,9 +226,11 @@ void headset_rearm_primer_is_silent_only_for_headphones_only() {
     CHECK(silent[kSpeakerVolumeOffset] == 0);
     CHECK(silent[kValidFlag1Offset] == 0);
 
-    // Headphones Only changes nothing on the speaker route itself.
-    const Payload speaker = route(SpeakerRoute::Speaker, {.manual_gain = 5, .headphones_only = true});
-    CHECK(speaker == route(SpeakerRoute::Speaker, manual));
+    // The speaker route itself is silent too, whatever the app's gain, Auto
+    // speaker gain or the game asked for. It carries no preamp gain.
+    CHECK(route(SpeakerRoute::Speaker, {.manual_gain = 5, .headphones_only = true}) == silent);
+    const HostSpeakerAmp host{.volume_valid = true, .volume = 0x5a, .control2_valid = true, .control2 = 0x06};
+    CHECK(route(SpeakerRoute::Speaker, {.gain_auto = true, .headphones_only = true}, host) == silent);
 }
 
 void closed_route_selects_the_headphone_path_and_nothing_else() {
@@ -214,11 +246,12 @@ void closed_route_selects_the_headphone_path_and_nothing_else() {
 int main() {
     manual_gain_keeps_the_bridge_owning_the_speaker_amp();
     auto_gain_passes_the_game_speaker_volume_and_preamp_gain();
+    headphones_only_keeps_the_speaker_amp_from_the_game();
     host_speaker_amp_remembers_only_fields_the_game_flagged();
     manual_speaker_route_sets_full_volume_and_the_app_gain();
     auto_speaker_route_replays_the_game_amp_or_leaves_the_controller_gain();
     headphone_route_mutes_the_speaker_amp_only_for_headphones_only();
-    headset_rearm_primer_is_silent_only_for_headphones_only();
+    headphones_only_silences_the_primer_and_the_speaker_route();
     closed_route_selects_the_headphone_path_and_nothing_else();
     std::printf("Speaker amp policy checks passed\n");
     return 0;

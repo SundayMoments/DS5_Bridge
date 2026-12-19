@@ -22,7 +22,8 @@ struct SpeakerAmpConfig {
     bool gain_auto = false;
     // The app's Speaker Gain level, used while gain_auto is off.
     uint8_t manual_gain = 4;
-    // With headphones in the controller, its speaker stays silent.
+    // The controller's speaker stays silent; audio plays only through
+    // headphones plugged into the controller.
     bool headphones_only = false;
 };
 
@@ -33,6 +34,13 @@ enum class SpeakerRoute : uint8_t {
     // The speaker leg of a headset re-arm, sent just before Headphones.
     HeadphonesPrimer,
 };
+
+// Headphones Only sends speaker audio only while headphones are plugged into
+// the controller. Without them nothing is sent for its speaker to play; the
+// zero amp volume in render_speaker_route covers reports already on their way.
+constexpr bool speaker_audio_allowed(bool headphones_only, bool headset_plugged) {
+    return !headphones_only || headset_plugged;
+}
 
 inline uint8_t normalize_manual_gain(uint8_t gain) {
     return gain < 1 ? 1 : (gain > 7 ? 7 : gain);
@@ -93,8 +101,10 @@ inline void render_speaker_route(
 
     payload[kValidFlag0Offset] |= kFlag0SpeakerVolumeEnable;
     payload[kAudioControlOffset] = kAudioFlagsOutputPathSpeaker;
-    if (route == SpeakerRoute::HeadphonesPrimer && config.headphones_only) {
-        // The re-arm still toggles the route, without a blip from the speaker.
+    if (config.headphones_only) {
+        // The speaker never plays: not on the speaker route, which stays open
+        // only until the audio path closes it, and not as a blip from the
+        // re-arm primer, which still toggles the route.
         payload[kSpeakerVolumeOffset] = 0;
         return;
     }

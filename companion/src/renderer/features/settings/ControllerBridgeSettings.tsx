@@ -134,7 +134,7 @@ export function AudioSettings({ model, actions, matchingSettingIds }: SettingsCa
     <SearchableSetting id="headphones-only" matchingSettingIds={matchingSettingIds}>
       <ToggleRow
         label="Headphones Only"
-        description="Keep the controller speaker off while headphones are plugged in"
+        description="Keep the controller speaker off and play audio only through headphones plugged into the controller"
         checked={settings.headphonesOnlyEnabled}
         disabled={!model.connected || model.busy}
         onToggle={actions.toggleHeadphonesOnly}

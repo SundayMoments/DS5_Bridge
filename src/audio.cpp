@@ -1049,7 +1049,10 @@ void audio_handle_controller_disconnect() {
 }
 
 static bool __not_in_flash_func(should_keep_speaker_route_open)() {
-    return bt_is_controller_connected() && controller_state_ready && volume[0] > 0.0f;
+    return bt_is_controller_connected()
+        && controller_state_ready
+        && volume[0] > 0.0f
+        && ds5::speaker_amp::speaker_audio_allowed(controller_output_policy_headphones_only(), plug_headset);
 }
 
 static void update_persistent_speaker_route() {
@@ -1865,10 +1868,11 @@ static bool __not_in_flash_func(process_usb_audio_packet)() {
 
     const float speaker_gain = usb_host_mute[0] ? 0.0f : clamp(volume[0], 0.0f, 1.0f);
     const float haptic_gain = clamp(volume[1], 0.0f, MAX_HAPTICS_GAIN);
-    // Zero speaker volume, or a controller that has not reported its headset
-    // state yet, keeps the speaker route closed. Sending speaker payloads anyway
-    // reopened the route on every packet while update_persistent_speaker_route
-    // closed it again on every pass. Audio haptics still flow without it.
+    // Zero speaker volume, Headphones Only without headphones, or a controller
+    // that has not reported its headset state yet, keeps the speaker route
+    // closed. Sending speaker payloads anyway reopened the route on every
+    // packet while update_persistent_speaker_route closed it again on every
+    // pass. Audio haptics still flow without it.
     const bool speaker_route_demanded = should_keep_speaker_route_open();
     if (!speaker_route_demanded) {
         speaker_block_pos = 0;
